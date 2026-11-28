@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { Country } from "../../types";
 import { STANCE_COLOURS, fmtNum, fmtPop, titleCase } from "../../world";
-import { Callout, Chip, EntityLink, Facts, Flag, RichText, Section, ShareList, Stat, StatGrid, Tabs, useNav } from "../common";
+import { Callout, Chip, EntityLink, Facts, Flag, RichText, Section, ShareList, Sparkline, Stat, StatGrid, Tabs, useNav } from "../common";
 import Icon from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
+import { FACTION_KIND } from "./PoliticsProfiles";
+
+const ECONOMIC_EVENTS = new Set(["economic_crisis", "golden_age", "discovery", "industrialisation", "trade_pact", "famine"]);
 
 const FACTOR_LABEL: Record<string, string> = {
   past_wars: "Past wars", lost_territory: "Lost territory", separation: "Bitter separation", past_alliance: "Past cooperation",
@@ -90,6 +93,29 @@ export default function CountryProfile({ c }: { c: Country }) {
         ["Capital", <EntityLink kind="settlement" id={capital} />],
         ["Currency", c.currency ? <i>{c.currency}</i> : null],
       ]} />
+      {(st?.factions || []).length > 0 && (
+        <Section title="Political landscape">
+          <ShareList rows={st!.factions!.map((f) => idx.faction(f)).filter(Boolean).sort((a, b) => b.influence - a.influence).map((fa) => ({
+            label: <span><EntityLink kind="faction" id={fa.id}>{capitalise(idx.name("faction", fa.id))}</EntityLink>
+              <span className="muted small"> · {FACTION_KIND[fa.kind] ?? titleCase(fa.kind)}</span></span>,
+            share: fa.influence / 100,
+          }))} />
+        </Section>
+      )}
+      {(st?.provinces || []).length > 0 && (
+        <Section title={`Provinces (${st!.provinces!.length})`}>
+          <table className="country-table">
+            <thead><tr><th>Province</th><th>Seat</th><th style={{ width: 90 }}>People</th></tr></thead>
+            <tbody>{st!.provinces!.map((id) => idx.province(id)).filter(Boolean).map((pv) => (
+              <tr key={pv.id}>
+                <td><EntityLink kind="province" id={pv.id} />{pv.former_country >= 0 && <div className="muted small">once <EntityLink kind="country" id={pv.former_country} /></div>}</td>
+                <td><EntityLink kind="settlement" id={pv.seat} /></td>
+                <td>{fmtPop(pv.population)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Section>
+      )}
       <Section title="Forms of government">
         <ol className="list">
           {c.governments.map(([g, y, e], i) => (
@@ -115,6 +141,12 @@ export default function CountryProfile({ c }: { c: Country }) {
         <Stat label="Output" icon="coins" value={fmtPop(st.gdp)} sub={`${c.currency || "units"} a year`} />
         <Stat label="Per person" icon="users" value={fmtNum(st.gdp_per_capita)} sub={c.currency || "units"} />
       </StatGrid>
+      {(st.output_history || []).length > 2 && (
+        <Section title="Output over time">
+          <Sparkline points={st.output_history!} label={`Estimated yearly output of ${c.name} from ${st.output_history![0][0]} to ${st.output_history![st.output_history!.length - 1][0]}`} />
+          <div className="legend-ticks"><span>{st.output_history![0][0]}</span><span>{st.output_history![st.output_history!.length - 1][0]}</span></div>
+        </Section>
+      )}
       <Facts rows={[
         ["Industries", st.industries.join(", ")],
         ["Exports", st.exports.map(res).join(", ") || "—"],
@@ -123,6 +155,11 @@ export default function CountryProfile({ c }: { c: Country }) {
       <Section title="Resources within its borders">
         <div className="reasons">{Object.entries(st.production).slice(0, 14).map(([r, n]) => <span key={r} className="reason">{res(r)} <span className="muted">×{n}</span></span>)}</div>
       </Section>
+      {idx.eventsFor("country", c.id).some((e) => ECONOMIC_EVENTS.has(e.type)) && (
+        <Section title="Economic history">
+          <EventList events={idx.eventsFor("country", c.id).filter((e) => ECONOMIC_EVENTS.has(e.type))} limit={12} />
+        </Section>
+      )}
       {st.partners.length > 0 && (
         <Section title="Trading partners">
           <ul className="list">{st.partners.map((pt, i) => (
@@ -247,6 +284,8 @@ export default function CountryProfile({ c }: { c: Country }) {
     </div>
   );
 }
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Rulers({ c }: { c: Country }) {
   const { idx } = useNav();

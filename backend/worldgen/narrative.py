@@ -7,6 +7,7 @@ available; LLM prose (optional) is layered on top by the app, never instead.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -35,6 +36,9 @@ REASON_PHRASES = {
     "overseas_colony": "as an overseas colony", "overseas_settlement": "by settlers who crossed the sea",
     "hearth": "", "landfall": "by the first colonists",
 }
+CRISIS_LABEL = {"debasement": "Debasement of the coinage", "bankruptcy": "Royal bankruptcy",
+                "labour_shortage": "Labour shortage", "banking_collapse": "Banking collapse",
+                "trade_collapse": "Collapse of trade"}
 STANCE_WORDS = {"war": "at war", "allied": "allied", "friendly": "friendly", "cordial": "cordial",
                 "neutral": "neutral", "tense": "tense", "hostile": "hostile"}
 FACTOR_TEXT = {
@@ -148,6 +152,10 @@ class _Writer:
             "landmark_rebuilt": lambda: f"Rebuilding of {tok('landmark', ev.data.get('landmark', 0))}",
             "industrialisation": lambda: f"Industrialisation of {a}", "collapse": lambda: "The Collapse",
             "successor_state": lambda: f"Rise of {a}", "polity_collapse": lambda: f"Fall of {a}", "submission": lambda: f"{s} submits to {b or a}",
+            "culture_emerged": lambda: f"Rise of the {tok('culture', ev.data.get('culture', 0))}",
+            "economic_crisis": lambda: f"{CRISIS_LABEL.get(ev.data.get('kind'), 'Economic crisis')} in {a}",
+            "discovery": lambda: f"Discovery of {RESOURCES.get(ev.data.get('resource', ''), ('Riches',))[0].lower()} at {s}",
+            "golden_age": lambda: f"Golden age of {a}",
         }
         fn = titles.get(t)
         return fn() if fn else t.replace("_", " ").capitalize()
@@ -364,8 +372,13 @@ class _Writer:
             return f"{tok('landmark', d.get('landmark', 0))} in {s} was rebuilt by {tok('country', c[0])}."
         if t == "industrialisation":
             src = self.part(ev, "source")
-            return (f"Industrialisation began in {tok('country', c[0])}" +
-                    (f", spreading from {tok('country', src[0])}." if src else (" — the first state to industrialise." if d.get("first") else ".")))
+            out = (f"Industrialisation began in {tok('country', c[0])}" +
+                   (f", spreading from {tok('country', src[0])}." if src else (" — the first state to industrialise." if d.get("first") else ".")))
+            if d.get("invention") and d.get("inventor", -1) >= 0:
+                machine = re.sub(r"^(a|an|the) ", "", d["invention"])
+                out += (f" {tok('figure', d['inventor'])} brought in the {machine} from abroad." if d.get("introduced")
+                        else f" {tok('figure', d['inventor'])} built the first {machine}.")
+            return out
         if t == "collapse":
             return (f"The old world collapsed in {d.get('cause', 'catastrophe')}. Cities emptied, states dissolved and "
                     f"most great works fell into ruin.")
@@ -373,6 +386,57 @@ class _Writer:
             return f"{tok('country', c[0])} ceased to exist after losing its last settlement."
         if t == "submission":
             return f"{s} accepted the rule of {tok('country', c[-1])}."
+        if t == "culture_emerged":
+            new, parent = d.get("culture", 0), d.get("parent", 0)
+            n = len(d.get("settlements", []))
+            where = "across the sea from their homeland" if d.get("reason") == "overseas" else \
+                f"under the long rule of {tok('country', c[0])}" if c else "far from their homeland"
+            out = (f"Long separated from their kin {where}, the people of {s} and {n - 1} other settlement"
+                   f"{'s' if n != 2 else ''} had become a people of their own: the {tok('culture', new)}, "
+                   f"descended from the {tok('culture', parent)}. Their speech had drifted into a language of its own.")
+            if ev.causes:
+                out += f" Their story began with {tok('event', ev.causes[0])}."
+            return out
+        if t == "work":
+            fig = (self.part(ev, d.get("role"), "figure") or [-1])[0]
+            patron = self.part(ev, "patron", "figure")
+            title = self.names.get("events", ev.id) or "a celebrated work"
+            role = d.get("role", "scholar")
+            text = {
+                "scholar": f"The scholar {tok('figure', fig)} of {s} completed {title}.",
+                "artist": f"{tok('figure', fig)} of {s} created {title}, admired for generations.",
+                "merchant": f"{tok('figure', fig)} founded {title}, a trading house based in {s}.",
+                "philosopher": f"{tok('figure', fig)} taught in {s}; followers wrote down the {title}.",
+                "mystic": f"{tok('figure', fig)} of {s} recorded the {title}, drawing pilgrims to the city.",
+                "physician": f"{tok('figure', fig)} of {s} wrote {title}, the first careful account of the disease.",
+                "inventor": f"{tok('figure', fig)} of {s} built the first {re.sub(r'^(a|an|the) ', '', d.get('subject', 'machine'))}.",
+            }.get(role, f"{tok('figure', fig)} of {s} completed {title}.")
+            if d.get("institution") is not None:
+                text += f" The work came out of {tok('landmark', d['institution'])}."
+            if patron:
+                text += f" {tok('figure', patron[0])} was its patron."
+            return text
+        if t == "economic_crisis":
+            country = tok("country", c[0]) if c else "the realm"
+            cause = tok("event", ev.causes[0]) if ev.causes else None
+            text = {
+                "debasement": f"Years of war emptied the treasury of {country}, and its coinage was debased.",
+                "bankruptcy": f"War debts drove the crown of {country} into bankruptcy.",
+                "labour_shortage": f"So many died that the fields of {country} lay untended and wages soared.",
+                "banking_collapse": f"The great banking houses of {s} collapsed, ruining merchants across {country}.",
+                "trade_collapse": f"Trade in {country} collapsed and the markets of {s} emptied.",
+            }.get(d.get("kind"), f"An economic crisis struck {country}.")
+            if cause:
+                text += f" It followed {cause}."
+            return text
+        if t == "discovery":
+            res = RESOURCES.get(d.get("resource", ""), ("Riches",))[0].lower()
+            return (f"Deposits of {res} were discovered near {s}"
+                    f"{' in ' + tok('country', c[0]) if c else ''}. Prospectors flocked to the town, which grew quickly.")
+        if t == "golden_age":
+            return (f"Peace and trade brought a golden age to {tok('country', c[0])}, centred on {s}"
+                    f"{', lasting until ' + self.year(ev.end_year) if ev.end_year else ''}."
+                    + (f" It rested on {tok('event', ev.causes[-1])}." if ev.causes else ""))
         return ""
 
     def _war_outcome(self, ev) -> str:
@@ -536,7 +600,11 @@ class _Writer:
                 traditions.append(f"a custom by which the community {t['text']}")
         landmass = self.geo.landmass[c.hearth]
         hearth_s = next((s.id for s in self.hist.settlements if s.cell == c.hearth), None)
-        out = (f"The {tok('culture', c.id)} are {article(c.traits[0])} {listing(c.traits)} people whose homeland lies around "
+        lineage = ""
+        if c.parent >= 0:
+            lineage = (f"The {tok('culture', c.id)} descend from the {tok('culture', c.parent)}, from whom they separated "
+                       f"in {self.year(c.founded)}" + (f" ({tok('event', c.origin_event)})" if c.origin_event >= 0 else "") + ". ")
+        out = lineage + (f"The {tok('culture', c.id)} are {article(c.traits[0])} {listing(c.traits)} people whose homeland lies around "
                f"{tok('settlement', hearth_s) if hearth_s is not None else 'their ancestral valleys'}"
                f"{' on ' + tok('feature', int(landmass)) if landmass >= 0 else ''}. Their culture is {insp}. ")
         out += (f"They build in {listing(c.materials)}, favouring {listing(c.architecture[:3])}. "
@@ -544,6 +612,67 @@ class _Writer:
         if traditions:
             out += f"Notable traditions include {listing(traditions, 'and')}."
         return out
+
+    def province(self, pv: dict) -> str:
+        term = pv["term"]
+        out = (f"{tok('province', pv['id'])} is {article(term)} {term} of {tok('country', pv['country'])}, governed from "
+               f"{tok('settlement', pv['seat'])}. It is home to about {fmt_pop(pv['population'])} people across "
+               f"{pv['area_km2']:,} km²")
+        if pv["cultures"]:
+            k, share = pv["cultures"][0]
+            out += f", {round(share * 100)}% of them {tok('culture', k, 'adj')}"
+        out += "."
+        if pv["former_country"] >= 0:
+            out += (f" It was once the heart of {tok('country', pv['former_country'])}, absorbed in "
+                    f"{tok('event', pv['annexed_event'])}.")
+        elif pv["annexed_event"] >= 0 and pv["annexed_year"] and not pv["capital_province"]:
+            out += f" Its seat came under its current rulers in {self.year(pv['annexed_year'])} ({tok('event', pv['annexed_event'])})."
+        if pv["capital_province"]:
+            out += " It contains the national capital."
+        elif pv["frontier"]:
+            out += " It lies on the frontier."
+        return out
+
+    def faction(self, fa: dict) -> str:
+        parts = []
+        for g in fa["agenda"]:
+            goal = g.get("goal")
+            if goal == "status_quo":
+                parts.append(f"supports the rule of {tok('figure', g['figure'])}" +
+                             (f" and {tok('dynasty', g['dynasty'])}" if g.get("dynasty", -1) >= 0 else ""))
+            elif goal == "independence":
+                parts.append(f"seeks independence for {tok('province', g['province'])}")
+            elif goal == "union":
+                parts.append(f"wants {tok('province', g['province'])} to join {tok('country', g['country'])}")
+            elif goal == "reclaim":
+                parts.append(f"demands the return of {listing([tok('settlement', x) for x in g['settlements']])} "
+                             f"from {tok('country', g['country'])}")
+            elif goal == "faith":
+                parts.append(f"champions {tok('religion', g['religion'])}")
+            elif goal == "trade":
+                parts.append(f"presses for open trade with {tok('country', g['country'])}" if g.get("country", -1) >= 0
+                             else "defends the interests of trade")
+            elif goal == "war":
+                parts.append(f"calls for war against {tok('country', g['country'])}")
+            elif goal == "peace":
+                parts.append(f"seeks peace with {tok('country', g['country'])}")
+            elif goal == "restore":
+                parts.append(f"wants to restore {tok('dynasty', g['dynasty']) if g.get('dynasty', -1) >= 0 else 'the old crown'}"
+                             f" and the {self.gov_label(g.get('government', 'feudal_monarchy'))}")
+            elif goal == "reform":
+                parts.append("calls for reform of the state")
+            elif goal == "labour":
+                parts.append("organises the workers of the factories and mines")
+            elif goal == "monopoly":
+                parts.append(f"guards the guilds' monopolies in {tok('settlement', g['settlement'])}")
+        out = f"{tok('faction', fa['id'])} {listing(parts)}." if parts else ""
+        if fa.get("founded"):
+            out += f" It took shape around {self.year(fa['founded'])}"
+            out += f", after {tok('event', fa['founded_event'])}." if fa.get("founded_event", -1) >= 0 else "."
+        if fa.get("leader", -1) >= 0:
+            out += f" It is led by {tok('figure', fa['leader'])}."
+        out += f" It commands about {fa['influence']}% of political influence."
+        return out.strip()
 
     def religion(self, r) -> str:
         h = self.hist
@@ -682,7 +811,7 @@ def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Hi
         data["countries"][str(c.id)] = w.country(c)
     for s in hist.settlements:
         data["settlements"][str(s.id)] = w.settlement(s)
-    for c in cul.cultures:
+    for c in (hist.cultures or cul.cultures):
         data["cultures"][str(c.id)] = {"description": w.culture(c)}
     for r in hist.religions:
         data["religions"][str(r.id)] = {"description": w.religion(r)}
@@ -692,4 +821,6 @@ def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Hi
         data["features"][str(f.id)] = {"description": w.feature(f)}
     data["tensions"] = [w.tension(t) for t in pres.tensions]
     data["relations"] = [w.relation(r) for r in pres.relations]
+    data["provinces"] = {str(pv["id"]): {"description": w.province(pv)} for pv in pres.provinces}
+    data["factions"] = {str(fa["id"]): {"description": w.faction(fa)} for fa in pres.factions}
     return Narrative(data=data)

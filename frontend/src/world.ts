@@ -49,10 +49,13 @@ export class WorldIndex {
   feature = (id: number) => this.p.entities.features[id];
   dynasty = (id: number) => this.p.entities.dynasties[id];
   landmark = (id: number) => this.p.entities.landmarks[id];
+  province = (id: number) => (this.p.entities.provinces || [])[id];
+  faction = (id: number) => (this.p.entities.factions || [])[id];
 
   entity(kind: string, id: number): any {
     const E = this.p.entities as any;
     const plural: Record<string, string> = { country: "countries", dynasty: "dynasties" };
+    if (kind === "province" || kind === "faction") return (E[kind + "s"] || [])[id];
     const list = E[plural[kind] ?? kind + "s"];
     return list ? list[id] : undefined;
   }

@@ -10,6 +10,8 @@ stable regardless of the order in which words are requested.
 """
 from __future__ import annotations
 
+import re
+
 from ..rng import Rng, derive_seed
 from .inspirations import get_inspiration
 
@@ -22,12 +24,28 @@ SOUND_CHANGES = [("k", "ch"), ("p", "f"), ("t", "d"), ("s", "sh"), ("a", "e"), (
                  ("b", "v"), ("g", "k"), ("r", "l"), ("u", "o"), ("i", "e"), ("n", "m")]
 
 
+# Context-sensitive changes used when a daughter language splits from its parent. They
+# stack on top of the parent's own changes, so each generation drifts further.
+CONTEXT_CHANGES = [
+    ("t became d between vowels", r"(?<=[aeiou])t(?=[aeiou])", "d"),
+    ("k became ch before i and e", r"k(?=[ie])", "ch"),
+    ("final vowels were lost", r"(?<=[^aeiouy][aeiouy][^aeiouy])[aeiou]$", ""),
+    ("s was lost before p, t and k", r"s(?=[ptk])", ""),
+    ("ai became e", r"ai", "e"),
+    ("au became o", r"au", "o"),
+    ("p became f between vowels", r"(?<=[aeiou])p(?=[aeiou])", "f"),
+    ("doubled consonants were simplified", r"([^aeiou])\1", r"\1"),
+    ("g softened to y before i and e", r"g(?=[ie])", "y"),
+    ("a was rounded to o before n and m", r"a(?=[nm])", "o"),
+]
+
+
 def _rank_weights(items: list[str], rng: Rng) -> list[float]:
     return [(1.0 / (i + 1) ** 0.75) * rng.uniform(0.55, 1.5) for i in range(len(items))]
 
 
 class Language:
-    def __init__(self, inspirations: list[list], seed: int, proto: "Language | None" = None):
+    def __init__(self, inspirations: list[list], seed: int, proto: "Language | None" = None, daughter: bool = False):
         self.seed = seed
         rng = Rng(derive_seed(seed, "phonology"))
         primary = get_inspiration(inspirations[0][0])
@@ -66,6 +84,10 @@ class Language:
             inventory = set(self.onsets) | set(self.vowels) | set(self.codas)
             valid = [c for c in SOUND_CHANGES if c[1] in inventory and c[0] in inventory]
             self.changes = rng.sample(valid, min(len(valid), rng.randint(1, 2)))
+        self.context_changes: list[tuple[str, str, str]] = []
+        if daughter:
+            crng = Rng(derive_seed(seed, "context-changes"))
+            self.context_changes = crng.sample(CONTEXT_CHANGES, crng.randint(1, 2))
         self._lex: dict[str, str] = {}
         self.adj_suffix = rng.choice(["ian", "ese", "ic", "ish", "i", "an"])
 
@@ -121,11 +143,8 @@ class Language:
         if concept in self._lex:
             return self._lex[concept]
         rng = Rng(derive_seed(self.seed, "lex", concept))
-        if self.proto is not None and rng.random() < 0.75:
-            w = self.proto.morpheme(concept)
-            for a, b in self.changes:
-                w = w.replace(a, b)
-            w = self._spell(w)
+        if self.proto is not None and rng.random() < (0.9 if self.context_changes else 0.75):
+            w = self._evolve(self.proto.morpheme(concept))
         else:
             w = self.word(rng, rng.randint(*self.morph_syl))
         self._lex[concept] = w
@@ -137,11 +156,8 @@ class Language:
         if key in self._lex:
             return self._lex[key]
         rng = Rng(derive_seed(self.seed, "root", concept, salt))
-        if self.proto is not None and salt == 0 and rng.random() < 0.6:
-            w = self.proto.root(concept)
-            for a, b in self.changes:
-                w = w.replace(a, b)
-            w = self._spell(w)
+        if self.proto is not None and salt == 0 and rng.random() < (0.95 if self.context_changes else 0.6):
+            w = self._evolve(self.proto.root(concept).lower())
         else:
             lo, hi = self.root_syl
             w = ""
@@ -151,6 +167,20 @@ class Language:
                     break
         self._lex[key] = cap(w)
         return self._lex[key]
+
+    def _evolve(self, word: str) -> str:
+        """Apply this language's sound changes to a word inherited from its parent."""
+        w = word
+        for a, b in self.changes:
+            w = w.replace(a, b)
+        for _, pattern, repl in self.context_changes:
+            changed = re.sub(pattern, repl, w)
+            if len(changed) >= 2:
+                w = changed
+        return self._spell(w)
+
+    def describe_changes(self) -> list[str]:
+        return [f"{a} became {b}" for a, b in self.changes] + [label for label, _, _ in self.context_changes]
 
     def compound(self, concepts: list[str]) -> str:
         parts = [self.morpheme(c) for c in concepts]

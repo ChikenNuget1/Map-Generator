@@ -21,6 +21,7 @@ from .geography import Geography
 from .graph import astar
 from .history import History
 from .model import ref
+from .present_phase2 import build_factions, build_provinces, output_histories, road_history
 from .movement import build_costs, weighted_catchments
 from .resources import RESOURCES, Resources
 from .rng import Rng
@@ -52,13 +53,18 @@ class Present:
     trade_routes: list
     extra_resources: dict = field(default_factory=dict)
     world: dict = field(default_factory=dict)
+    province_of: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
+    provinces: list = field(default_factory=list)
+    factions: list = field(default_factory=list)
 
     def to_json(self) -> dict:
         return {"catchment": self.catchment.astype(int).tolist(), "territory": self.territory.astype(int).tolist(),
                 "countries": self.countries, "settlements": self.settlements, "relations": self.relations,
                 "disputes": self.disputes, "tensions": self.tensions, "roads": self.roads,
                 "sea_lanes": self.sea_lanes, "trade_routes": self.trade_routes,
-                "extra_resources": self.extra_resources, "world": self.world}
+                "extra_resources": self.extra_resources, "world": self.world,
+                "province_of": self.province_of.astype(int).tolist(), "provinces": self.provinces,
+                "factions": self.factions}
 
     @classmethod
     def from_json(cls, d: dict) -> "Present":
@@ -66,7 +72,8 @@ class Present:
                    countries=d["countries"], settlements=d["settlements"], relations=d["relations"],
                    disputes=d["disputes"], tensions=d["tensions"], roads=d["roads"], sea_lanes=d["sea_lanes"],
                    trade_routes=d["trade_routes"], extra_resources=d.get("extra_resources", {}),
-                   world=d.get("world", {}))
+                   world=d.get("world", {}), province_of=np.array(d.get("province_of", []), dtype=np.int64),
+                   provinces=d.get("provinces", []), factions=d.get("factions", []))
 
 
 def _age(year: int | None, born: int) -> int | None:
@@ -475,6 +482,12 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
         sett_stats[str(s.id)]["roles"] = _roles(s, sett_stats[str(s.id)], hist, tiers, stats, owner)
         sett_stats[str(s.id)]["industries"] = _settlement_industries(s, sett_stats[str(s.id)], era.tech, owner, hist)
 
+    # phase 2: provinces, road history, output over time, factions
+    province_of, provinces = build_provinces(geo, hist, stats, territory, catch, rural, costs, T)
+    road_history(roads, hist, setting, rng.child("roads"), T)
+    output_histories(hist, stats, setting, T)
+    factions = build_factions(hist, stats, rel_list, disputes, provinces, era, T, rng.child("factions"))
+
     world = {
         "population": round(world_pop), "countries": len(alive_c),
         "settlements": len(alive_s), "ruins": len(S) - len(alive_s), "present_year": T,
@@ -485,7 +498,8 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
     return Present(catchment=catch, territory=territory, countries={str(k): v for k, v in stats.items()},
                    settlements=sett_stats, relations=rel_list, disputes=disputes, tensions=tensions, roads=roads,
                    sea_lanes=sea_lanes, trade_routes=trade_routes,
-                   extra_resources={str(k): v for k, v in extra.items()}, world=world)
+                   extra_resources={str(k): v for k, v in extra.items()}, world=world,
+                   province_of=province_of, provinces=provinces, factions=factions)
 
 
 def _country_features(geo: Geography, cells: np.ndarray) -> dict:

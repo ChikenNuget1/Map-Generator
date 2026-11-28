@@ -29,7 +29,8 @@ from ..culture.inspirations import get_inspiration
 from ..geography import Geography
 from ..geography.biomes import BIOME_ID, FOREST_BIOMES
 from ..movement import build_costs
-from ..model import Country, Dynasty, Event, Figure, Landmark, Religion, Settlement, dump, load_list, ref
+from ..model import Country, Culture, Dynasty, Event, Figure, Landmark, Religion, Settlement, dump, load_list, ref
+from . import phase2
 from ..resources import Resources
 from ..rng import Rng
 from ..settings import GOVERNMENTS, get_setting
@@ -85,7 +86,8 @@ class HistoryEngine:
         self.T = cfg.history_years
         self.pcf = 0.6 + 0.8 * cfg.political_complexity
         self.detail = cfg.detail
-        self.cultures = cul.cultures
+        # copies: daughter cultures are appended during history without touching the cultures stage
+        self.cultures: list[Culture] = load_list(Culture, dump(cul.cultures))
         self.religions: list[Religion] = load_list(Religion, dump(cul.religions))
         self.settlements: list[Settlement] = []
         self.countries: list[Country] = []
@@ -123,6 +125,7 @@ class HistoryEngine:
         self.collapse_year = next((y for y, e in self.eras if e.tech == "post_collapse"), None) \
             if "collapse" in self.setting.special else None
         self.org_target = int(np.clip(len(self.cultures) // 3, 1, 4))
+        phase2.init(self)
         mountainous = geo.elevation_m > 1100
         self.cell_mountain_near = np.array([any(mountainous[nb] for nb in geo.mesh.neighbors[c]) or mountainous[c]
                                             for c in range(n)])
@@ -265,7 +268,7 @@ class HistoryEngine:
             prev = [e for y, e in self.eras if y < self.ind_start]
             mult = prev[-1].pop_mult if prev else mult
         site = (max(s.site_score, 0.05) / self.max_score) ** self.gamma
-        k = self.setting.base_capacity * mult * site
+        k = self.setting.base_capacity * mult * site * self.boom.get(s.id, 1.0)
         if pid >= 0 and self.ps[pid].capital == s.id:
             k *= 1.5 + 0.6 * self.cfg.pop_concentration
         if "harbour" in s.factors and era.tech != "ancient":
@@ -387,6 +390,8 @@ class HistoryEngine:
             ev.consequences.append({"type": "settlement_founded", "settlement": sid})
             s.founding_event = ev.id
             s.owners[0][2] = ev.id
+            if overseas and polity >= 0:
+                phase2.attach_explorer(self, ev, s, polity, year)
         return s
 
     def transfer(self, sid: int, pid: int, year: int, eid: int, ev: Event | None = None) -> None:
@@ -682,10 +687,13 @@ class HistoryEngine:
             self._religion(year)
             self._landmarks(year)
             self._industry(year)
+            phase2.notables(self, year)
+            phase2.economy(self, year)
             if year % 5 == 0:
                 self._drift(year)
             if year % 25 == 0:
                 self._assimilate(year)
+                phase2.cultural_drift(self, year)
                 for s in self.settlements:
                     if s.ruined is None:
                         s.pop_history.append([year, round(s.population)])
@@ -1808,6 +1816,7 @@ class HistoryEngine:
                                                    "moon", "dawn", "holy", "iron", "silver"])}
             self.landmarks.append(lm)
             self.settlements[sid].landmarks.append(lm.id)
+            phase2.attach_architect(self, ev, lm, pid, year)
             f = self.figures[ps.ruler]
             f.deeds["landmarks"] = f.deeds.get("landmarks", 0) + 1
 
@@ -1888,6 +1897,7 @@ class HistoryEngine:
             lead = max(alive, key=lambda p: (potential(p), -p))
             ev = self.event("industrialisation", year, participants=[ref("country", lead, "pioneer")],
                             location=ref("settlement", self.ps[lead].capital), importance=4, data={"first": True})
+            phase2.attach_inventor(self, ev, lead, year)
             self.industrial[lead] = (year, ev.id)
             return
         for p in alive:
@@ -2004,6 +2014,8 @@ class HistoryEngine:
             "industrial": {str(k): list(v) for k, v in sorted(self.industrial.items())},
             "active_wars": [w.event.id for w in self.wars],
             "present_year": self.T,
+            "cultures": self.cultures,
+            "price_history": phase2.price_history(self),
             "eras": [{"key": e.key, "label": e.label, "start": max(1, y),
                       "end": (self.eras[i + 1][0] - 1 if i + 1 < len(self.eras) else self.T), "tech": e.tech}
                      for i, (y, e) in enumerate(self.eras)],

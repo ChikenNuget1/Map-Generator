@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BaseMode, Overlays } from "../map/render";
 import MapView from "../map/MapView";
@@ -10,6 +10,7 @@ import Legend from "./Legend";
 import CountryProfile from "./profiles/CountryProfile";
 import EventProfile from "./profiles/EventProfile";
 import { CultureProfile, DynastyProfile, FeatureProfile, FigureProfile, ReligionProfile } from "./profiles/OtherProfiles";
+import { FactionProfile, ProvinceProfile } from "./profiles/PoliticsProfiles";
 import SettlementProfile from "./profiles/SettlementProfile";
 import WorldOverview from "./profiles/WorldOverview";
 import Timeline from "./Timeline";
@@ -20,7 +21,7 @@ const MODES: [BaseMode, string, string][] = [
   ["precipitation", "Rainfall", "droplet"],
 ];
 const OVERLAYS: [keyof Overlays, string, string][] = [
-  ["borders", "Borders", "#3e2a1e"], ["rivers", "Rivers", "#4a7aa8"], ["roads", "Roads", "#7a4e2e"],
+  ["borders", "Borders", "#3e2a1e"], ["provinces", "Provinces", "#8a6a52"], ["rivers", "Rivers", "#4a7aa8"], ["roads", "Roads", "#7a4e2e"],
   ["seaLanes", "Sea lanes", "#7d93a8"], ["tradeRoutes", "Trade routes", "#c48010"], ["settlements", "Settlements", "#2a231d"],
   ["ruins", "Ruins", "#6d5644"], ["resources", "Resources", "#56606e"], ["labels", "Labels", "#8a8174"],
 ];
@@ -34,7 +35,7 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   const [history, setHistory] = useState<Selection[]>([]);
   const [mode, setMode] = useState<BaseMode>("political");
   const [overlays, setOverlays] = useState<Overlays>({ borders: true, rivers: true, roads: true, seaLanes: false,
-    tradeRoutes: false, settlements: true, labels: true, resources: false, ruins: true });
+    tradeRoutes: false, settlements: true, labels: true, resources: false, ruins: true, provinces: false });
   const [year, setYearState] = useState(0);
   const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number; nonce: number } | null>(null);
   const [showRelations, setShowRelations] = useState(false);
@@ -69,6 +70,7 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
       const cell = idx.countryLabelCell.get(s.id) ?? idx.cellOfSettlement.get(idx.country(s.id).capitals.slice(-1)[0][0]);
       if (cell !== undefined) target = idx.point(cell);
     } else if (s.kind === "feature") { target = idx.point(idx.feature(s.id).label_cell); }
+    else if (s.kind === "province") { const pv = idx.province(s.id); if (pv) { target = idx.point(pv.label_cell); zoom = 2; } }
     else if (s.kind === "event") {
       const ev = idx.event(s.id);
       if (ev.location?.kind === "settlement") { const st = idx.settlement(ev.location.id); target = [st.x, st.y]; zoom = 2; }
@@ -138,13 +140,16 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
     }
   };
 
-  if (error) return <div className="center-message"><span className="error">{error}</span><button className="btn" onClick={onExit}>Back to worlds</button></div>;
-  if (!payload || !idx) return <div className="center-message"><Icon name="globe" size={40} className="globe-spin" />Opening the atlas…</div>;
+  // stable navigation context: consumers (the details panel) must not re-render when only the year changes
+  const presentYear = payload?.presentYear ?? 1;
+  const setYear = useCallback((y: number) => setYearState(Math.max(1, Math.min(presentYear, Math.round(y)))), [presentYear]);
+  const refresh = useCallback(() => load(true), [load]);
+  const nav = useMemo(() => (idx ? { idx, select, focusOn, worldId, llm: meta.llm.available, refresh, setYear } : null),
+    [idx, select, focusOn, worldId, meta.llm.available, refresh, setYear]);
 
-  const nav = {
-    idx, select, focusOn, worldId, llm: meta.llm.available, refresh: () => load(true),
-    setYear: (y: number) => setYearState(Math.max(1, Math.min(payload.presentYear, Math.round(y)))),
-  };
+  if (error) return <div className="center-message"><span className="error">{error}</span><button className="btn" onClick={onExit}>Back to worlds</button></div>;
+  if (!payload || !idx || !nav) return <div className="center-message"><Icon name="globe" size={40} className="globe-spin" />Opening the atlas…</div>;
+
   const crumb = selection.kind === "world" ? "World overview" : `${selection.kind[0].toUpperCase()}${selection.kind.slice(1)} · ${idx.name(selection.kind, selection.id)}`;
 
   return (
@@ -247,7 +252,7 @@ function useNavSafe() {
   return useContext(NavContext);
 }
 
-function Inspector({ selection: s }: { selection: Selection }) {
+const Inspector = memo(function Inspector({ selection: s }: { selection: Selection }) {
   const nav = useNavSafe();
   if (!nav) return null;
   const { idx } = nav;
@@ -261,9 +266,11 @@ function Inspector({ selection: s }: { selection: Selection }) {
     case "feature": return <FeatureProfile f={idx.feature(s.id)} />;
     case "dynasty": return <DynastyProfile d={idx.dynasty(s.id)} />;
     case "landmark": return <SettlementProfile s={idx.settlement(idx.landmark(s.id).settlement)} />;
+    case "province": return idx.province(s.id) ? <ProvinceProfile pv={idx.province(s.id)} /> : <WorldOverview />;
+    case "faction": return idx.faction(s.id) ? <FactionProfile fa={idx.faction(s.id)} /> : <WorldOverview />;
     default: return <WorldOverview />;
   }
-}
+});
 
 function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -341,6 +348,8 @@ function Search({ inputRef }: { inputRef: React.RefObject<HTMLInputElement> }) {
     E.countries.forEach((c) => add("country", c.id, c.name, c.ended === null ? "Country" : `Former state · ${c.founded}–${c.ended}`));
     E.settlements.forEach((s) => add("settlement", s.id, s.name, s.ruined === null ? (s.stats.tier || "Settlement") : "Ruins"));
     E.features.forEach((f) => add("feature", f.id, f.name, f.kind.replace("_", " ")));
+    (E.provinces || []).forEach((pv) => add("province", pv.id, pv.name, `Province of ${nav.idx.name("country", pv.country)}`));
+    (E.factions || []).forEach((fa) => add("faction", fa.id, nav.idx.plain(fa.name), `Faction in ${nav.idx.name("country", fa.country)}`));
     E.cultures.forEach((c) => add("culture", c.id, c.name, "People"));
     E.religions.forEach((r) => add("religion", r.id, r.name, "Faith"));
     E.figures.forEach((f) => add("figure", f.id, f.name, f.roles.filter((r) => r !== "heir").join(", ") || "Person"));

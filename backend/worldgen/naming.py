@@ -6,6 +6,7 @@ Because names never feed back into structure, the stage can be re-rolled on its 
 """
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -56,12 +57,16 @@ class Names:
         return self.data.get(kind, {}).get(str(id_), {}).get(field, default)
 
 
-def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History) -> Names:
+def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None) -> Names:
     seed = cfg.stage_seed("naming")
     setting = get_setting(cfg.setting)
+    cultures = hist.cultures or cul.cultures
     protos: dict[int, Language] = {}
     langs: dict[int, Language] = {}
-    for c in cul.cultures:
+    for c in cultures:   # parents always precede their daughter cultures
+        if c.parent >= 0 and c.parent in langs:
+            langs[c.id] = Language(c.inspirations, derive_seed(seed, "lang", c.id), proto=langs[c.parent], daughter=True)
+            continue
         if c.proto not in protos:
             protos[c.proto] = Language(c.inspirations, derive_seed(seed, "proto", c.proto))
         langs[c.id] = Language(c.inspirations, derive_seed(seed, "lang", c.id), proto=protos[c.proto])
@@ -73,7 +78,7 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
     used: set[str] = set()
 
     # ------------------------------------------------------------ cultures & languages
-    for c in cul.cultures:
+    for c in cultures:
         L = lang(c.id)
         name = L.root("people")
         salt = 0
@@ -88,7 +93,7 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
         out["languages"][str(c.id)] = {
             "name": adj, "family": c.proto, "inspirations": c.inspirations, "head_first": L.head_first,
             "words": {k: L.morpheme(k) for k in sample},
-            "sound_changes": [f"{a}→{b}" for a, b in L.changes],
+            "sound_changes": L.describe_changes(), "parent": c.parent,
         }
 
     # ------------------------------------------------------------ settlements
@@ -139,7 +144,7 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             return best[1]
         lx, ly = pts[label_cell]
         if not hist.settlements:
-            return cul.cultures[0].id if cul.cultures else 0
+            return cultures[0].id if cultures else 0
         near = min(hist.settlements, key=lambda s: (pts[s.cell][0] - lx) ** 2 + (pts[s.cell][1] - ly) ** 2)
         return near.founder_culture
 
@@ -347,6 +352,8 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             name = f"{ORDINALS[k] if k < len(ORDINALS) else ''}{label} {base}"
         elif ev.type == "plague":
             name = f"the {spec.get('colour', 'Great')} Plague of {ev.year}"
+        elif ev.type == "work":
+            name = _work_title(ev, lang, out, hist)
         if name:
             out["events"][str(ev.id)] = {"name": name}
 
@@ -381,8 +388,159 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             name = f"{tok('figure', fig)}'s {t.replace('_', ' ').title()}"
         out["landmarks"][str(lm.id)] = {"name": name}
 
+    # ------------------------------------------------------------ provinces, factions, roads
+    if pres is not None:
+        used: set[str] = set()
+        # the most populous province keeps a contested name (old state, river); the rest fall back
+        for pv in sorted(pres.provinces, key=lambda p: -p["population"]):
+            spec = pv["name_spec"]
+            seat = out["settlements"].get(str(spec["seat"]), {}).get("name", "Province")
+            if spec["form"] == "former" and str(spec["former"]) in out["countries"]:
+                n = out["countries"][str(spec["former"])]["name"]
+            elif spec["form"] == "feature" and str(spec["feature"]) in out["features"]:
+                n = out["features"][str(spec["feature"])]["root"]
+            else:
+                n = seat
+            if n in used:
+                n = seat
+            if n in used:
+                x, y = pts[pv["label_cell"]]
+                cx, cy = pts[next(p for p in pres.provinces if p["id"] != pv["id"]
+                                  and out["provinces"].get(str(p["id"]), {}).get("short") == n)["label_cell"]]
+                n = f"{('East' if x > cx else 'West') if abs(x - cx) > abs(y - cy) else ('South' if y > cy else 'North')} {n}"
+            used.add(n)
+            out["provinces"][str(pv["id"])] = {"name": PROVINCE_FORMS.get(spec["term"], "{n} Province").format(n=n), "short": n}
+        modern = setting.key in ("modern", "scifi", "steampunk", "post_apocalyptic")
+        taken: set[tuple[int, str]] = set()
+        for fa in pres.factions:
+            name = _faction_name(fa, out, modern)
+            if (fa["country"], name) in taken:
+                pv = fa.get("base", {}).get("province", -1)
+                short = out["provinces"].get(str(pv), {}).get("short") if pv is not None and pv >= 0 else None
+                if fa["kind"] == "separatists" and short:
+                    name = f"the {short} {'Liberation Front' if modern else 'League'}"
+                elif short:
+                    name = f"{name} of {short}"
+                else:
+                    name = name.replace("the ", "the New ", 1)
+            taken.add((fa["country"], name))
+            out["factions"][str(fa["id"])] = {"name": name}
+        for i, r in enumerate(pres.roads):
+            if r.get("name_spec"):
+                L = lang(r["name_spec"]["culture"])
+                out["roads"][str(i)] = {"name": f"the {L.compound([r['name_spec']['concept'], 'way'])} Road"}
+
     out["calendar"] = {"abbr": hist.calendar, "epoch_event": 0 if hist.events else -1}
     return Names(data=dict(out))
+
+
+PROVINCE_FORMS = {
+    "duchy": "Duchy of {n}", "county": "County of {n}", "province": "{n} Province", "region": "{n} Region",
+    "state": "State of {n}", "diocese": "Diocese of {n}", "district": "{n} District", "sector": "{n} Sector",
+    "canton": "Canton of {n}", "march": "{n} March", "territory": "{n} Territory",
+}
+CONCEPT_WORDS = {"unity": "Unity", "order": "Order", "liberty": "Liberty", "progress": "Progress", "tradition": "Tradition",
+                 "concord": "Concord", "dawn": "Dawn", "iron": "Iron", "crown": "Crown", "people": "People's"}
+
+
+def _title(subject: str, first: bool = False) -> str:
+    """Title-case a phrase; small words stay lower-case unless they open a standalone title."""
+    small = {"the", "of", "and", "a", "an", "on"}
+    words = subject.split()
+    return " ".join(w if (w in small and not (first and i == 0)) else w[:1].upper() + w[1:] for i, w in enumerate(words))
+
+
+def _work_title(ev, lang, out, hist) -> str:
+    d = ev.data
+    work = d.get("work", "")
+    figure = next((p["id"] for p in ev.participants if p["kind"] == "figure" and p.get("role") == d.get("role")), -1)
+    culture = hist.figures[figure].culture if figure >= 0 else 0
+    if "country" in d:
+        subj = tok("country", d["country"])
+    elif "figure" in d:
+        subj = tok("figure", d["figure"])
+    elif "war" in d:
+        subj = tok("event", d["war"])
+    elif "religion" in d:
+        subj = tok("religion", d["religion"])
+    elif "plague" in d:
+        subj = tok("event", d["plague"])
+    else:
+        subj = _title(d.get("subject", "the world"))
+    if work == "treatise":
+        return f"On {subj}"
+    if work == "encyclopedia":
+        return f"The Great Book of {subj}"
+    if work == "grammar":
+        return "A Grammar of the Common Tongue"
+    if work == "atlas":
+        return f"Atlas of {subj}"
+    if work == "chronicle":
+        return f"Chronicle of {subj}"
+    if work == "epic poem":
+        return f"The Song of {subj}"
+    if work in ("fresco cycle", "hymn cycle", "song cycle"):
+        return f"{work.split()[0].title()}s of {subj}" if work != "song cycle" else f"Songs of {subj}"
+    if work == "sculpture":
+        return f"Sculptures of {subj}"
+    if work == "tapestry":
+        return f"Tapestry of {subj}"
+    if work == "trading house":
+        L = lang(culture)
+        return f"House {L.compound(d.get('house', ['gold']))}"
+    if work == "teaching":
+        return f"Discourses on {subj}"
+    if work == "visions":
+        return f"Visions of {subj}"
+    if work == "treatise on plague":
+        return f"On {subj}"
+    if work == "invention":
+        machine = re.sub(r"^(a|an|the) ", "", d.get("subject", "a machine"))
+        return f"Invention of the {_title(machine)}"
+    return _title(work, first=True)
+
+
+def _faction_name(fa: dict, out: dict, modern: bool) -> str:
+    kind = fa["kind"]
+    spec = fa["name_spec"]
+    concept = CONCEPT_WORDS.get(spec.get("concept", "unity"), "Unity")
+    base = fa.get("base", {})
+    goal = fa["agenda"][0] if fa["agenda"] else {}
+    culture_adj = out["cultures"].get(str(base.get("culture", spec.get("culture", 0))), {}).get("adjective", "")
+    country_adj = out["countries"].get(str(fa["country"]), {}).get("adjective", "")
+    if kind == "royalists":
+        dyn = out["dynasties"].get(str(base.get("dynasty", -1)), {}).get("name")
+        return f"the {dyn} Loyalists" if dyn else "the Crown Party"
+    if kind == "ruling_party":
+        return f"the {concept} Party"
+    if kind == "establishment":
+        return f"the {concept} Council"
+    if kind == "separatists":
+        return f"the {culture_adj} {'Liberation Front' if modern else 'League'}"
+    if kind == "revanchists":
+        return f"the League of {tok('settlement', goal.get('settlements', [0])[0])}"
+    if kind == "religious_minority":
+        return f"the Fellowship of {tok('religion', base.get('religion', 0))}"
+    if kind == "clergy":
+        return "the Temple Party" if modern else f"the Clergy of {tok('religion', base.get('religion', 0))}"
+    if kind == "merchants":
+        return f"the Merchant League of {tok('settlement', base.get('settlement', 0))}"
+    if kind == "war_party":
+        return "the Iron Party" if concept != "Iron" else "the Sword Party"
+    if kind == "peace_party":
+        return "the Concord Party"
+    if kind == "hawks":
+        return "the Sword Faction"
+    if kind == "monarchists":
+        dyn = base.get("dynasty", -1)
+        return f"the Partisans of {tok('dynasty', dyn)}" if dyn >= 0 else "the Restorationists"
+    if kind == "reformers":
+        return "the Reform Circle"
+    if kind == "labour":
+        return f"the {country_adj} Labour Movement"
+    if kind == "guild":
+        return f"the Guilds of {tok('settlement', base.get('settlement', 0))}"
+    return f"the {concept} Faction"
 
 
 def _epithet(f, reign: int | None, rng: Rng) -> str:

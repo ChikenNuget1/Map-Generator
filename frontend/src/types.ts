@@ -3,7 +3,7 @@
 
 export type Kind =
   | "country" | "settlement" | "figure" | "dynasty" | "event" | "landmark"
-  | "culture" | "religion" | "feature";
+  | "culture" | "religion" | "feature" | "province" | "faction";
 
 export interface Ref { kind: string; id: number; role?: string }
 export interface Selection { kind: Kind | "world"; id: number }
@@ -25,6 +25,7 @@ export interface CountryStats {
     recent_wars: number[]; record: Record<string, number>; at_war: boolean; strength_index: number;
   };
   stability: number; stability_label: string; gdp: number; gdp_per_capita: number;
+  provinces?: number[]; factions?: number[]; output_history?: [number, number][];
 }
 
 export interface Country {
@@ -75,15 +76,16 @@ export interface WorldEvent {
 export interface Landmark {
   id: number; type: string; settlement: number; built: number; builder_polity: number; builder_figure: number;
   cause_event: number; event: number; status: string; status_event: number; status_year: number | null;
-  name: string; notes?: string;
+  architect?: number; name: string; notes?: string;
 }
 
 export interface Culture {
   id: number; hearth: number; landmass: number; inspirations: [string, number][]; traits: string[];
   architecture: string[]; materials: string[]; traditions: { type: string; text: string; concepts?: string[] }[];
   staples: string[]; religion: number; proto: number; name: string; adjective: string; traditionNames?: string[];
+  parent?: number; founded?: number | null; origin_event?: number;
   traditions_native?: string[];
-  language?: { name: string; family: number; words: Record<string, string>; sound_changes: string[]; head_first: boolean };
+  language?: { name: string; family: number; words: Record<string, string>; sound_changes: string[]; head_first: boolean; parent?: number };
   text: Record<string, string>; notes?: string;
 }
 
@@ -106,7 +108,10 @@ export interface Relation {
 export interface Tension { type: string; severity: number; countries: number[]; text: string; [k: string]: any }
 
 export interface River { cells: number[]; outlet: number; outletKind: string; flux: number; feature: number; fluxes: number[] }
-export interface Road { from: number; to: number; class: string; cells: number[] }
+export interface Road {
+  from: number; to: number; class: string; cells: number[];
+  built?: number; builder?: number; history?: [number, string][]; name?: string;
+}
 export interface SeaLane { from: number; to: number; cells: number[] }
 export interface TradeRoute {
   id: number; exporter: number; importer: number; from: number; to: number; goods: string[]; via: number[];
@@ -117,11 +122,30 @@ export interface MapData {
   width: number; height: number; spacing: number; vertices: number[]; points: number[]; polygons: number[][];
   edges: number[]; elevation: number[]; water: number[]; biome: number[]; temperature: number[];
   precipitation: number[]; landmass: number[]; territory: number[]; catchment: number[]; fertility: number[];
-  waterFeature: number[]; rivers: River[]; riverThreshold: number; roads: Road[]; seaLanes: SeaLane[];
+  waterFeature: number[]; province?: number[]; rivers: River[]; riverThreshold: number; roads: Road[]; seaLanes: SeaLane[];
   tradeRoutes: TradeRoute[]; resources: Record<string, string[]>;
 }
 
 export interface Era { key: string; label: string; start: number; end: number; tech: string }
+
+export interface Province {
+  id: number; country: number; seat: number; settlements: number[]; cells: number; area_km2: number;
+  population: number; urban_population: number; cultures: [number, number][]; religions: [number, number][];
+  frontier: boolean; capital_province: boolean; former_country: number; annexed_event: number;
+  annexed_year: number | null; term: string; label_cell: number; name: string; short?: string;
+  text: Record<string, string>; notes?: string;
+}
+
+export interface Faction {
+  id: number; country: number; kind: string; influence: number; agenda: Record<string, any>[];
+  founded: number | null; founded_event: number; leader: number; base: Record<string, number>;
+  name: string; text: Record<string, string>; notes?: string;
+}
+
+export interface PriceHistory {
+  years: number[]; series: Record<string, number[]>;
+  shocks: { year: number; good: string; change: number; event: number }[];
+}
 
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
@@ -134,7 +158,9 @@ export interface WorldPayload {
   entities: {
     countries: Country[]; settlements: Settlement[]; figures: Figure[]; dynasties: Dynasty[]; events: WorldEvent[];
     landmarks: Landmark[]; cultures: Culture[]; religions: Religion[]; features: Feature[];
+    provinces?: Province[]; factions?: Faction[];
   };
+  priceHistory?: PriceHistory;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];

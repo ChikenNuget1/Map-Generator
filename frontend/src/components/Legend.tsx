@@ -87,7 +87,10 @@ export default function Legend({ mode }: { mode: BaseMode }) {
               <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#6d5644" strokeWidth="2" /></svg><span>Ruins</span></div>
               <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#3e2a1e" strokeWidth="1.6" /></svg><span>Border</span></div>
               <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#4a7aa8" strokeWidth="2.4" /></svg><span>River</span></div>
+              <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#8a6a52" strokeWidth="1.2" strokeDasharray="4 2.5" /></svg><span>Province border (today)</span></div>
               <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#7a4e2e" strokeWidth="1.6" /></svg><span>Road</span></div>
+              <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#7a4e2e" strokeWidth="1" strokeDasharray="3 3" /></svg><span>Track</span></div>
+              <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#221e1c" strokeWidth="3" /><path d="M1 8h14" stroke="#fffaf0" strokeWidth="1.2" strokeDasharray="3 3" /></svg><span>Railway</span></div>
               <div className="legend-item"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8h14" stroke="#c48010" strokeWidth="2" strokeDasharray="4 2" /></svg><span>Trade route</span></div>
             </div>
           )}

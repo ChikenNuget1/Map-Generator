@@ -135,7 +135,14 @@ other by integer id within a world. The `kind` + `id` pair is the universal refe
 | `Figure` | born/died, roles (ruler, general, prophet, founder, reformer, rebel), polity, dynasty, deeds | → `Event`s |
 | `Dynasty` | founder, polity, origin event, name pool | → `Figure`s |
 | `Event` | type, year (+ end year), participants (ref + role), location, causes (event ids), consequences (typed effects), parent event, importance, data | → any entity |
-| `Landmark` | type, settlement, built year, builder, cause event, status (standing/ruined) | → `Settlement`, `Event` |
+| `Landmark` | type, settlement, built year, builder, architect, cause event, status (standing/ruined) | → `Settlement`, `Event`, `Figure` |
+
+Phase 2 additions: `Culture` gains `parent`, `founded` and `origin_event` (daughter
+cultures are created during history, so the history stage owns the final culture list);
+`Figure` roles include scholar, artist, merchant, philosopher, mystic, physician, inventor,
+engineer, architect and explorer; new event types `culture_emerged`, `work`,
+`economic_crisis`, `discovery` and `golden_age`; the history result carries a world
+`price_history` (indices per good plus the shocks that moved them).
 
 Present-day derived entities (stage `present`):
 
@@ -145,7 +152,9 @@ Present-day derived entities (stage `present`):
 | `Relation` | country pair, score, stance, reasons (factor, weight, refs) |
 | `Dispute` | claimant, holder, settlement, origin event, since |
 | `Tension` | derived "implied future" hooks (ageing heirless ruler, separatism, active war, regency…) |
-| `Road`, `SeaLane`, `TradeRoute` | cell paths, class, endpoints, goods, countries |
+| `Road`, `SeaLane`, `TradeRoute` | cell paths, class, endpoints, goods, countries; roads add built year, builder and a track → road → rail history |
+| `Province` | country, seat, settlements, cells, area, population, cultures, religions, frontier, former state (if it was once another country's heartland), annexing event, term (duchy, march, region…) |
+| `Faction` | country, kind (royalists, separatists, merchants, labour…), agenda (structured goals with refs), influence share, founding event, leader, base of support |
 
 ### Consequence types (structured event effects)
 
@@ -229,11 +238,12 @@ World creation form, seeded geography, cultures, history, present state, naming,
 narrative, atlas with layers, profiles, timeline, historical border scrubber,
 persistence, partial regeneration, optional LLM lore with validation, tests.
 
-**Phase 2 — depth**
+**Phase 2 — depth (implemented)**
 Provinces and administrative divisions, noisy coastlines/borders, road history (roads
 built during history), cultural drift into daughter cultures, language families with
 sound changes, notable non-ruler figures (scholars, artists), guilds/factions/political
-parties, economic history (prices, crises).
+parties, economic history (prices, crises). See [STATUS.md](STATUS.md#phase-2--depth)
+for what each piece does and how it is derived.
 
 **Phase 3 — customisation**
 Editing tools (move a border, found a city, change a government) with downstream

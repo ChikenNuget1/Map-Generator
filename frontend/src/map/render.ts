@@ -6,11 +6,12 @@
 // space so they stay crisp at any zoom.
 import type { Country, Settlement } from "../types";
 import { WorldIndex, hexToRgb, mix, rgb } from "../world";
+import { buildNoisyGeometry } from "./noisy";
 
 export type BaseMode = "physical" | "political" | "culture" | "religion" | "elevation" | "temperature" | "precipitation";
 export interface Overlays {
   borders: boolean; rivers: boolean; roads: boolean; seaLanes: boolean; tradeRoutes: boolean;
-  settlements: boolean; labels: boolean; resources: boolean; ruins: boolean;
+  settlements: boolean; labels: boolean; resources: boolean; ruins: boolean; provinces: boolean;
 }
 export interface View { scale: number; tx: number; ty: number }
 export interface RenderState {
@@ -27,6 +28,16 @@ const POL_OCEAN: RGB = [182, 205, 218];
 const POL_OCEAN_DEEP: RGB = [160, 188, 205];
 const UNCLAIMED: RGB = [232, 226, 210];
 const SERIF = `"Fraunces Variable", Georgia, serif`;
+/** Coastal ripple strokes: width in km, alpha. */
+const RIPPLES: [number, number][] = [[100, 0.07], [55, 0.09], [24, 0.14]];
+/** Longest side of each pre-coloured terrain image level, in pixels (largest first). */
+const RASTER_LEVELS = [2560, 1800, 1280, 900];
+
+interface RasterLevel {
+  W: number; H: number; k: number;            // size and pixels per km
+  ids: Uint16Array | null; mask: Uint8Array | null;
+  canvas: HTMLCanvasElement | null; image: ImageData | null; key: string;
+}
 const SANS = `"Inter Variable", system-ui, sans-serif`;
 
 export function ramp(stops: [number, RGB][], v: number): RGB {
@@ -79,34 +90,43 @@ export class MapRenderer {
   coast = new Path2D();
   lakeShore = new Path2D();
   riverSegments: { width: number; path: Path2D }[] = [];
-  roadMajor = new Path2D();
-  roadMinor = new Path2D();
+  edgeLines: Float32Array[] = [];
+  roadCache: { key: number; track: Path2D; road: Path2D; rail: Path2D } | null = null;
+  provinceBorderPath: Path2D | null = null;
   seaLanes = new Path2D();
   tradePaths: Path2D[] = [];
   fillCache: { key: string; water: [string, Path2D][]; land: [string, Path2D][] } | null = null;
   borderCache: {
-    key: string; path: Path2D; byCountry: Map<number, Path2D>; band: Map<number, Path2D>; territory: Int32Array;
+    key: string; path: Path2D; byCountry: Map<number, Path2D>; territory: Int32Array;
     counts: Map<number, number>; areas: Map<number, Path2D>;
   } | null = null;
   labelCache: { key: string; labels: Map<number, number> } | null = null;
   maxFlux = 1;
   grid: Map<string, number[]> = new Map();
   grain: CanvasPattern | null = null;
+  timings: Record<string, number> = {};
+  /** Settlements given a label / a marker in the last full render (used by the hover pass). */
+  lastLabeled = new Set<number>();
+  // pre-coloured terrain images (one pixel → one cell) at several resolutions; each level is
+  // built on first use and recoloured only when the map type or year changes
+  levels: RasterLevel[] = [];
+  private grainTile: Uint16Array | null = null;
 
   constructor(idx: WorldIndex) {
     this.idx = idx;
     const m = idx.p.map;
-    const V = m.vertices;
-    for (const poly of m.polygons) {
-      const arr = new Float32Array(poly.length * 2);
-      poly.forEach((v, i) => {
-        arr[i * 2] = V[v * 2];
-        arr[i * 2 + 1] = V[v * 2 + 1];
-      });
-      this.polys.push(arr);
-    }
+    // jagged, natural-looking cell outlines shared by fills, coastlines and borders
+    const noisy = buildNoisyGeometry(m.points, m.vertices, m.polygons, m.edges, m.spacing);
+    this.polys = noisy.polys;
+    this.edgeLines = noisy.edgeLines;
     this.shade = this.computeShade();
     this.buildStatic();
+    const longest = Math.max(m.width, m.height);
+    this.levels = RASTER_LEVELS.map((px) => {
+      const k = px / longest;
+      return { W: Math.max(1, Math.round(m.width * k)), H: Math.max(1, Math.round(m.height * k)), k,
+        ids: null, mask: null, canvas: null, image: null, key: "" };
+    });
     const gs = m.spacing;
     for (let c = 0; c < idx.n; c++) {
       const key = `${Math.floor(m.points[c * 2] / gs)},${Math.floor(m.points[c * 2 + 1] / gs)}`;
@@ -166,15 +186,11 @@ export class MapRenderer {
 
   private buildStatic() {
     const { map } = this.idx.p;
-    const E = map.edges, V = map.vertices;
+    const E = map.edges;
     for (let i = 0; i < E.length; i += 4) {
-      const a = E[i], b = E[i + 1], v1 = E[i + 2], v2 = E[i + 3];
+      const a = E[i], b = E[i + 1];
       const wa = map.water[a], wb = map.water[b];
-      if ((wa === 0) !== (wb === 0)) {
-        const target = wa === 2 || wb === 2 ? this.lakeShore : this.coast;
-        target.moveTo(V[v1 * 2], V[v1 * 2 + 1]);
-        target.lineTo(V[v2 * 2], V[v2 * 2 + 1]);
-      }
+      if ((wa === 0) !== (wb === 0)) this.addLine(wa === 2 || wb === 2 ? this.lakeShore : this.coast, i / 4);
     }
     this.maxFlux = Math.max(1e-6, ...map.rivers.map((r) => r.flux));
     const buckets = new Map<number, Path2D>();
@@ -204,9 +220,6 @@ export class MapRenderer {
       }
     }
     this.riverSegments = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([width, path]) => ({ width, path }));
-    for (const road of map.roads) {
-      this.smoothLine(road.class === "major" ? this.roadMajor : this.roadMinor, road.cells.map((c) => this.idx.point(c)));
-    }
     for (const lane of map.seaLanes) this.smoothLine(this.seaLanes, lane.cells.map((c) => this.idx.point(c)));
     this.tradePaths = map.tradeRoutes.map((t) => {
       const p = new Path2D();
@@ -216,7 +229,14 @@ export class MapRenderer {
   }
 
   // ------------------------------------------------------------ fills
-  private cellColour(c: number, mode: BaseMode, territory: Int32Array, countries: Country[]): RGB {
+  private frontier(c: number, territory: Int32Array): boolean {
+    const t = territory[c];
+    const water = this.idx.p.map.water;
+    for (const nb of this.idx.neighbors[c]) if (water[nb] === 0 && territory[nb] !== t) return true;
+    return false;
+  }
+
+  private cellColour(c: number, mode: BaseMode, territory: Int32Array, countries: Country[], bands = false): RGB {
     const m = this.idx.p.map;
     const w = m.water[c];
     const elev = m.elevation[c];
@@ -237,7 +257,10 @@ export class MapRenderer {
       case "political": {
         const t = territory[c];
         if (t < 0) return hs(UNCLAIMED, 0.35);
-        return hs(mix(hexToRgb(countries[t].colour), [255, 255, 255], 0.12), 0.35);
+        const base = hexToRgb(countries[t].colour);
+        // atlas-style band: frontier cells take a deeper shade of the country colour
+        const col = bands && this.frontier(c, territory) ? mix(base, darken(base, 0.3), 0.6) : mix(base, [255, 255, 255], 0.12);
+        return hs(col, 0.35);
       }
       case "culture":
       case "religion": {
@@ -255,8 +278,8 @@ export class MapRenderer {
     }
   }
 
-  fills(mode: BaseMode, year: number) {
-    const key = `${mode}:${mode === "political" ? year : 0}`;
+  fills(mode: BaseMode, year: number, bands = false) {
+    const key = `${mode}:${mode === "political" ? year : 0}:${bands}`;
     if (this.fillCache?.key === key) return this.fillCache;
     const territory = this.territory(year);
     const countries = this.idx.p.entities.countries;
@@ -264,7 +287,7 @@ export class MapRenderer {
     const land = new Map<string, Path2D>();
     const m = this.idx.p.map;
     for (let c = 0; c < this.idx.n; c++) {
-      const col = this.cellColour(c, mode, territory, countries);
+      const col = this.cellColour(c, mode, territory, countries, bands);
       const k = rgb(Math.round(col[0] / 4) * 4, Math.round(col[1] / 4) * 4, Math.round(col[2] / 4) * 4);
       const groups = m.water[c] === 0 ? land : water;
       let path = groups.get(k);
@@ -283,10 +306,9 @@ export class MapRenderer {
     if (this.borderCache?.key === key) return this.borderCache.territory;
     const territory = this.idx.territoryAt(year);
     const { map } = this.idx.p;
-    const E = map.edges, V = map.vertices;
+    const E = map.edges;
     const path = new Path2D();
     const byCountry = new Map<number, Path2D>();
-    const band = new Map<number, Path2D>();
     const get = (m: Map<number, Path2D>, t: number) => {
       let p = m.get(t);
       if (!p) {
@@ -300,28 +322,56 @@ export class MapRenderer {
       const ta = territory[a], tb = territory[b];
       if (ta === tb) continue;
       if (map.water[a] !== 0 && map.water[b] !== 0) continue;
-      const x1 = V[E[i + 2] * 2], y1 = V[E[i + 2] * 2 + 1], x2 = V[E[i + 3] * 2], y2 = V[E[i + 3] * 2 + 1];
       const bothLand = map.water[a] === 0 && map.water[b] === 0;
-      if (bothLand && ta >= 0 && tb >= 0) {
-        path.moveTo(x1, y1);
-        path.lineTo(x2, y2);
-      }
+      if (bothLand && ta >= 0 && tb >= 0) this.addLine(path, i / 4);
       for (const t of [ta, tb]) {
         if (t < 0) continue;
-        const p = get(byCountry, t);
-        p.moveTo(x1, y1);
-        p.lineTo(x2, y2);
-        if (bothLand) {
-          const q = get(band, t);
-          q.moveTo(x1, y1);
-          q.lineTo(x2, y2);
-        }
+        this.addLine(get(byCountry, t), i / 4);
       }
     }
     const counts = new Map<number, number>();
     for (let c = 0; c < this.idx.n; c++) if (territory[c] >= 0) counts.set(territory[c], (counts.get(territory[c]) || 0) + 1);
-    this.borderCache = { key, path, byCountry, band, territory, counts, areas: new Map() };
+    this.borderCache = { key, path, byCountry, territory, counts, areas: new Map() };
     return territory;
+  }
+
+  private addLine(path: Path2D, edge: number) {
+    const line = this.edgeLines[edge];
+    path.moveTo(line[0], line[1]);
+    for (let k = 2; k < line.length; k += 2) path.lineTo(line[k], line[k + 1]);
+  }
+
+  /** Internal province boundaries (present day only). */
+  provinceBorders(): Path2D | null {
+    const { map } = this.idx.p;
+    if (!map.province) return null;
+    if (this.provinceBorderPath) return this.provinceBorderPath;
+    const path = new Path2D();
+    const E = map.edges, prov = map.province, terr = map.territory;
+    for (let i = 0; i < E.length; i += 4) {
+      const a = E[i], b = E[i + 1];
+      if (map.water[a] !== 0 || map.water[b] !== 0 || terr[a] < 0 || terr[a] !== terr[b]) continue;
+      if (prov[a] !== prov[b]) this.addLine(path, i / 4);
+    }
+    this.provinceBorderPath = path;
+    return path;
+  }
+
+  /** Road network as it stood in a given year: tracks, paved roads and railways. */
+  roadLayers(year: number) {
+    if (this.roadCache?.key === year) return this.roadCache;
+    const layers = { key: year, track: new Path2D(), road: new Path2D(), rail: new Path2D() };
+    for (const road of this.idx.p.map.roads) {
+      if ((road.built ?? 0) > year) continue;
+      let cls = road.class === "major" ? "road" : "track";
+      if (road.history) {
+        cls = "track";
+        for (const [y, c] of road.history) if (y <= year) cls = c;
+      }
+      this.smoothLine(layers[cls as "track" | "road" | "rail"] ?? layers.track, road.cells.map((c) => this.idx.point(c)));
+    }
+    this.roadCache = layers;
+    return layers;
   }
 
   countryArea(cid: number, year: number): Path2D {
@@ -369,6 +419,135 @@ export class MapRenderer {
     return best;
   }
 
+  /** Smallest level that is still sharp for a map drawn `neededPx` device pixels across; null → draw vectors. */
+  pickLevel(neededPx: number): RasterLevel | null {
+    for (let i = this.levels.length - 1; i >= 0; i--) if (this.levels[i].W >= neededPx * 0.95) return this.levels[i];
+    return neededPx <= this.levels[0].W * 1.3 ? this.levels[0] : null;
+  }
+
+  /**
+   * One slice of background work: build or recolour the next terrain level so that zooming
+   * in later needs no on-the-spot work. Returns false when every level is ready.
+   */
+  prewarmStep(mode: BaseMode, year: number, bands: boolean): boolean {
+    const key = `${mode}:${mode === "political" ? year : 0}:${bands}`;
+    const order = [1, 0, 2, 3].map((i) => this.levels[i]).filter(Boolean);
+    const unbuilt = order.find((L) => !L.ids);
+    if (unbuilt) {
+      this.ensureLevel(unbuilt);
+      return true;
+    }
+    const stale = order.find((L) => L.key !== key);
+    if (stale) {
+      this.raster(mode, year, bands, stale);
+      return true;
+    }
+    return false;
+  }
+
+  private ensureLevel(L: RasterLevel) {
+    if (L.ids) return;
+    const { W, H, k } = L;
+    L.ids = rasterizePolygons(this.polys, W, H, k);
+    // coastal ripple intensity, computed once per level from the coastline
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    for (const [km, alpha] of RIPPLES) {
+      g.strokeStyle = `rgba(0,0,0,${Math.min(1, alpha * 3.6)})`;
+      g.lineWidth = km;
+      g.stroke(this.coast);
+    }
+    const data = g.getImageData(0, 0, W, H).data;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3];
+    L.mask = mask;
+    if (!this.grainTile) {
+      // paper grain: a small deterministic tile of multipliers (×256)
+      const tile = new Uint16Array(128 * 128);
+      let seed = 1234567;
+      for (let i = 0; i < tile.length; i++) {
+        seed = (seed * 16807) % 2147483647;
+        tile[i] = 245 + (seed % 12);
+      }
+      this.grainTile = tile;
+    }
+    L.canvas = document.createElement("canvas");
+    L.canvas.width = W;
+    L.canvas.height = H;
+    L.image = new ImageData(W, H);
+  }
+
+  /** The terrain image for a mode/year at one level, recoloured per pixel only when colours change. */
+  raster(mode: BaseMode, year: number, bands: boolean, L: RasterLevel = this.levels[0]): HTMLCanvasElement {
+    const key = `${mode}:${mode === "political" ? year : 0}:${bands}`;
+    this.ensureLevel(L);
+    if (key === L.key) return L.canvas!;
+    const t0 = performance.now();
+    const territory = this.territory(year);
+    const countries = this.idx.p.entities.countries;
+    const water = this.idx.p.map.water;
+    const n = this.idx.n;
+    const R = new Uint8ClampedArray(n + 1), G = new Uint8ClampedArray(n + 1), B = new Uint8ClampedArray(n + 1);
+    const isWater = new Uint8Array(n + 1);
+    for (let c = 0; c < n; c++) {
+      const col = this.cellColour(c, mode, territory, countries, bands);
+      R[c + 1] = col[0];
+      G[c + 1] = col[1];
+      B[c + 1] = col[2];
+      isWater[c + 1] = water[c] !== 0 ? 1 : 0;
+    }
+    const flat = mode === "political" || mode === "culture" || mode === "religion";
+    const [rr, rg, rb] = flat ? [60, 100, 135] : [225, 238, 248];
+    const bgc = flat ? POL_OCEAN_DEEP : OCEAN_DEEP;
+    const bg = (255 << 24) | (bgc[2] << 16) | (bgc[1] << 8) | bgc[0];
+    const { W, H } = L;
+    const ids = L.ids!, mask = L.mask!, tile = this.grainTile!;
+    const out = new Uint32Array(L.image!.data.buffer);
+    let p = 0;
+    for (let y = 0; y < H; y++) {
+      const ty = (y & 127) << 7;
+      for (let x = 0; x < W; x++, p++) {
+        const id = ids[p];
+        if (id === 0) {
+          out[p] = bg;
+          continue;
+        }
+        let r = R[id], g = G[id], b = B[id];
+        const m = mask[p];
+        if (m !== 0 && isWater[id] === 1) {
+          const a = m * 0.0011; // up to ~0.28 at the shoreline
+          r += (rr - r) * a;
+          g += (rg - g) * a;
+          b += (rb - b) * a;
+        }
+        const gr = tile[ty + (x & 127)];
+        out[p] = (255 << 24) | (((b * gr) >> 8) << 16) | (((g * gr) >> 8) << 8) | ((r * gr) >> 8);
+      }
+    }
+    const lctx = L.canvas!.getContext("2d")!;
+    lctx.putImageData(L.image!, 0, 0);
+    // coastlines baked in, so frames drawn from this image need no coastline stroke
+    lctx.save();
+    lctx.setTransform(L.k, 0, 0, L.k, 0, 0);
+    lctx.lineJoin = "round";
+    lctx.lineCap = "round";
+    lctx.strokeStyle = "rgba(38,52,66,0.7)";
+    lctx.lineWidth = 1.1 / L.k;
+    lctx.stroke(this.coast);
+    lctx.strokeStyle = "rgba(60,90,120,0.6)";
+    lctx.lineWidth = 0.8 / L.k;
+    lctx.stroke(this.lakeShore);
+    lctx.restore();
+    L.key = key;
+    this.timings.rasterBuild = performance.now() - t0;
+    return L.canvas!;
+  }
+
   private grainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
     if (this.grain) return this.grain;
     const c = document.createElement("canvas");
@@ -390,71 +569,69 @@ export class MapRenderer {
 
   // ------------------------------------------------------------ drawing
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, view: View, st: RenderState) {
+    const t0 = performance.now();
+    const mark = (k: string) => { this.timings[k] = performance.now() - t0; };
     const s = view.scale;
     const { map } = this.idx.p;
     const sp = map.spacing;
     const zoom = s * sp; // on-screen size of an average cell, in px
+    this.lastLabeled = new Set();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = this.backgroundColour(st.mode);
     ctx.fillRect(0, 0, w, h);
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * view.tx, dpr * view.ty);
     const px = (p: number) => p / s;
-    const fills = this.fills(st.mode, st.year);
     const territory = this.territory(st.year);
     const bc = this.borderCache!;
-    const countries = this.idx.p.entities.countries;
-
-    for (const [col, path] of fills.water) {
-      ctx.fillStyle = col;
-      ctx.fill(path);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = px(0.6);
-      ctx.stroke(path);
-    }
-    // coastal ripples (drawn in the sea; land covers the inner half)
+    const flat = st.mode === "political" || st.mode === "culture" || st.mode === "religion";
+    const bands = st.mode === "political" && st.overlays.borders;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    const flat = st.mode === "political" || st.mode === "culture" || st.mode === "religion";
-    const ripple = flat ? "rgba(60,100,135," : "rgba(225,238,248,";
-    for (const [width, alpha] of [[16, 0.07], [9, 0.09], [4, 0.14]] as const) {
-      ctx.strokeStyle = `${ripple}${alpha})`;
-      ctx.lineWidth = px(width);
-      ctx.stroke(this.coast);
-    }
-    for (const [col, path] of fills.land) {
-      ctx.fillStyle = col;
-      ctx.fill(path);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = px(0.6);
-      ctx.stroke(path); // hides hairline seams between cells
-    }
-
-    // paper grain over everything below the vector layers
-    const grain = this.grainPattern(ctx);
-    if (grain) {
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalCompositeOperation = "multiply";
-      ctx.globalAlpha = 0.18;
-      ctx.fillStyle = grain;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
-
-    if (st.mode === "political" && st.overlays.borders) {
-      // atlas-style colour band inside each border
-      for (const [cid, band] of bc.band) {
-        const c = countries[cid];
-        if (!c) continue;
+    const level = this.pickLevel(dpr * s * Math.max(map.width, map.height));
+    if (level) {
+      // one textured blit instead of thousands of polygons
+      const raster = this.raster(st.mode, st.year, bands, level);
+      const k = (dpr * s) / level.k;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.setTransform(k, 0, 0, k, dpr * view.tx, dpr * view.ty);
+      ctx.drawImage(raster, 0, 0);
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * view.tx, dpr * view.ty);
+    } else {
+      // zoomed in past the image's resolution: vector cells (most are off-screen and culled)
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * view.tx, dpr * view.ty);
+      const fills = this.fills(st.mode, st.year, bands);
+      for (const [col, path] of fills.water) {
+        ctx.fillStyle = col;
+        ctx.fill(path);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = px(0.6);
+        ctx.stroke(path);
+      }
+      const ripple = flat ? "rgba(60,100,135," : "rgba(225,238,248,";
+      for (const [km, alpha] of RIPPLES) {
+        ctx.strokeStyle = `${ripple}${alpha})`;
+        ctx.lineWidth = km;
+        ctx.stroke(this.coast);
+      }
+      for (const [col, path] of fills.land) {
+        ctx.fillStyle = col;
+        ctx.fill(path);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = px(0.6);
+        ctx.stroke(path); // hides hairline seams between cells
+      }
+      const grain = this.grainPattern(ctx);
+      if (grain) {
         ctx.save();
-        ctx.clip(this.countryArea(cid, st.year));
-        ctx.strokeStyle = rgb(...darken(hexToRgb(c.colour), 0.25));
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = px(Math.min(9, Math.max(4, zoom * 0.35)));
-        ctx.stroke(band);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = grain;
+        ctx.fillRect(0, 0, w, h);
         ctx.restore();
       }
     }
+    mark("terrain");
 
     if (st.relationTint && st.mode === "political") {
       ctx.globalAlpha = 0.5;
@@ -465,11 +642,6 @@ export class MapRenderer {
       ctx.globalAlpha = 1;
     }
 
-    const hoverCountry = st.hoverCell >= 0 && st.hoverSettlement < 0 ? territory[st.hoverCell] : -1;
-    if (hoverCountry >= 0 && hoverCountry !== st.selectedCountry) {
-      ctx.fillStyle = "rgba(255,255,255,0.18)";
-      ctx.fill(this.countryArea(hoverCountry, st.year));
-    }
     if (st.selectedCountry >= 0) {
       ctx.fillStyle = "rgba(255,250,232,0.22)";
       ctx.fill(this.countryArea(st.selectedCountry, st.year));
@@ -487,12 +659,14 @@ export class MapRenderer {
       }
     }
 
-    ctx.strokeStyle = "rgba(38,52,66,0.7)";
-    ctx.lineWidth = px(1.1);
-    ctx.stroke(this.coast);
-    ctx.strokeStyle = "rgba(60,90,120,0.6)";
-    ctx.lineWidth = px(0.8);
-    ctx.stroke(this.lakeShore);
+    if (!level) {
+      ctx.strokeStyle = "rgba(38,52,66,0.7)";
+      ctx.lineWidth = px(1.1);
+      ctx.stroke(this.coast);
+      ctx.strokeStyle = "rgba(60,90,120,0.6)";
+      ctx.lineWidth = px(0.8);
+      ctx.stroke(this.lakeShore);
+    }
 
     if (st.overlays.rivers) {
       ctx.strokeStyle = flat ? "rgba(74,118,158,0.85)" : "#4a7aa8";
@@ -510,19 +684,29 @@ export class MapRenderer {
       }
     }
     if (st.overlays.roads && zoom > 9) {
-      ctx.strokeStyle = "rgba(255,248,235,0.55)";
-      ctx.lineWidth = px(3);
-      ctx.stroke(this.roadMajor);
-      ctx.strokeStyle = "rgba(122,78,46,0.8)";
-      ctx.lineWidth = px(1.4);
-      ctx.stroke(this.roadMajor);
+      const roads = this.roadLayers(st.year);
       if (zoom > 16) {
         ctx.setLineDash([px(3), px(3)]);
         ctx.lineWidth = px(1);
         ctx.strokeStyle = "rgba(122,78,46,0.65)";
-        ctx.stroke(this.roadMinor);
+        ctx.stroke(roads.track);
         ctx.setLineDash([]);
       }
+      ctx.strokeStyle = "rgba(255,248,235,0.55)";
+      ctx.lineWidth = px(3);
+      ctx.stroke(roads.road);
+      ctx.strokeStyle = "rgba(122,78,46,0.85)";
+      ctx.lineWidth = px(1.4);
+      ctx.stroke(roads.road);
+      // railways: dark line with light ties
+      ctx.strokeStyle = "rgba(34,30,28,0.9)";
+      ctx.lineWidth = px(2.6);
+      ctx.stroke(roads.rail);
+      ctx.strokeStyle = "rgba(255,250,240,0.95)";
+      ctx.lineWidth = px(1.1);
+      ctx.setLineDash([px(4), px(4)]);
+      ctx.stroke(roads.rail);
+      ctx.setLineDash([]);
     }
     if (st.overlays.seaLanes) {
       ctx.strokeStyle = flat ? "rgba(40,80,120,0.45)" : "rgba(230,240,250,0.6)";
@@ -558,14 +742,16 @@ export class MapRenderer {
         ctx.stroke(bc.byCountry.get(st.selectedCountry)!);
       }
     }
-    if (st.hoverCell >= 0 && st.mode !== "political") {
-      const p = new Path2D();
-      this.addPoly(p, st.hoverCell);
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
-      ctx.lineWidth = px(1.5);
-      ctx.stroke(p);
+    const provBorders = st.overlays.provinces && st.year >= this.idx.p.presentYear ? this.provinceBorders() : null;
+    if (provBorders) {
+      ctx.strokeStyle = "rgba(62,42,30,0.55)";
+      ctx.lineWidth = px(0.9);
+      ctx.setLineDash([px(4), px(2.5)]);
+      ctx.stroke(provBorders);
+      ctx.setLineDash([]);
     }
 
+    mark("vectors");
     // ---------------------------------------------- screen-space layer
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const toScreen = (x: number, y: number): [number, number] => [x * s + view.tx, y * s + view.ty];
@@ -680,6 +866,7 @@ export class MapRenderer {
       }
     }
 
+    mark("markers");
     // scale bar and north arrow
     drawScale(ctx, w, h, s);
 
@@ -689,6 +876,7 @@ export class MapRenderer {
 
     // country labels (political mode)
     if (st.mode === "political") {
+      const countries = this.idx.p.entities.countries;
       const labels = this.countryLabels(st.year);
       const entries = [...labels.entries()].sort((a, b) => (bc.counts.get(b[0]) || 0) - (bc.counts.get(a[0]) || 0));
       for (const [cid, cell] of entries) {
@@ -734,7 +922,27 @@ export class MapRenderer {
         ctx.strokeText(label, lx, ly);
         ctx.fillStyle = mk.ruined ? "#6d5644" : "#1d1813";
         ctx.fillText(label, lx, ly);
+        this.lastLabeled.add(mk.s.id);
         break;
+      }
+    }
+    // province labels (present day, when the layer is on and zoomed in)
+    if (provBorders && zoom > 13) {
+      for (const pv of this.idx.p.entities.provinces || []) {
+        const [x, y] = toScreen(...this.idx.point(pv.label_cell));
+        const size = 11;
+        ctx.font = `italic 500 ${size}px ${SERIF}`;
+        const text = pv.short || pv.name;
+        setSpacing("1px");
+        const tw = ctx.measureText(text).width;
+        if (fits(x - tw / 2, y - size / 2, tw, size, 3)) {
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(255,252,244,0.75)";
+          ctx.strokeText(text, x - tw / 2, y);
+          ctx.fillStyle = "rgba(78,54,40,0.85)";
+          ctx.fillText(text, x - tw / 2, y);
+        }
+        setSpacing("0px");
       }
     }
     // physical feature labels
@@ -768,7 +976,125 @@ export class MapRenderer {
       ctx.fillText(text, x - tw / 2, y);
       setSpacing("0px");
     }
+    mark("labels");
   }
+
+  /** Cheap overlay drawn over a cached frame: hovered country / cell / settlement. */
+  drawHover(ctx: CanvasRenderingContext2D, dpr: number, view: View, st: RenderState) {
+    const s = view.scale;
+    const territory = this.territory(st.year);
+    ctx.save();
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * view.tx, dpr * view.ty);
+    ctx.lineJoin = "round";
+    const hoverCountry = st.hoverCell >= 0 && st.hoverSettlement < 0 ? territory[st.hoverCell] : -1;
+    if (st.mode === "political" && hoverCountry >= 0 && hoverCountry !== st.selectedCountry) {
+      ctx.fillStyle = "rgba(255,255,255,0.2)";
+      ctx.fill(this.countryArea(hoverCountry, st.year));
+      const outline = this.borderCache!.byCountry.get(hoverCountry);
+      if (outline) {
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = 2 / s;
+        ctx.stroke(outline);
+      }
+    } else if (st.mode !== "political" && st.hoverCell >= 0 && st.hoverSettlement < 0) {
+      const p = new Path2D();
+      this.addPoly(p, st.hoverCell);
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 1.5 / s;
+      ctx.stroke(p);
+    }
+    ctx.restore();
+    if (st.hoverSettlement < 0) return;
+    const sett = this.idx.settlement(st.hoverSettlement);
+    const x = sett.x * s + view.tx, y = sett.y * s + view.ty;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath();
+    ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#2a231d";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(30,26,22,0.7)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!this.lastLabeled.has(sett.id)) {
+      ctx.font = `600 12px ${SANS}`;
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "rgba(255,252,244,0.95)";
+      ctx.strokeText(sett.name, x + 12, y);
+      ctx.fillStyle = "#1d1813";
+      ctx.fillText(sett.name, x + 12, y);
+    }
+    ctx.restore();
+  }
+}
+
+/**
+ * Scanline-fill simple polygons (even-odd) into a cell-id buffer (id + 1; 0 = no cell).
+ * Edge-bucket fill: each edge drops its crossings into per-row buckets, so a row costs
+ * only its own crossings instead of a pass over every vertex of the outline.
+ */
+const MAX_HITS = 24;
+function rasterizePolygons(polys: Float32Array[], W: number, H: number, k: number): Uint16Array {
+  const ids = new Uint16Array(W * H);
+  let count = new Int32Array(256), xs = new Float64Array(256 * MAX_HITS);
+  for (let c = 0; c < polys.length; c++) {
+    const p = polys[c];
+    const nv = p.length >> 1;
+    if (nv < 3) continue;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 1; i < p.length; i += 2) {
+      if (p[i] < minY) minY = p[i];
+      if (p[i] > maxY) maxY = p[i];
+    }
+    const r0 = Math.max(0, Math.ceil(minY * k - 0.5)), r1 = Math.min(H - 1, Math.ceil(maxY * k - 0.5) - 1);
+    if (r1 < r0) continue;
+    const rows = r1 - r0 + 1;
+    if (rows > count.length) {
+      count = new Int32Array(rows * 2);
+      xs = new Float64Array(rows * 2 * MAX_HITS);
+    }
+    count.fill(0, 0, rows);
+    for (let i = 0, j = nv - 1; i < nv; j = i++) {
+      const xa = p[2 * j] * k, ya = p[2 * j + 1] * k, xb = p[2 * i] * k, yb = p[2 * i + 1] * k;
+      if (ya === yb) continue;
+      const lo = Math.min(ya, yb), hi = Math.max(ya, yb);
+      // rows whose centre (y + 0.5) lies in [lo, hi)
+      const a = Math.max(r0, Math.ceil(lo - 0.5)), b = Math.min(r1, Math.ceil(hi - 0.5) - 1);
+      const slope = (xb - xa) / (yb - ya);
+      for (let y = a; y <= b; y++) {
+        const r = y - r0;
+        const n = count[r];
+        if (n < MAX_HITS) {
+          xs[r * MAX_HITS + n] = xa + (y + 0.5 - ya) * slope;
+          count[r] = n + 1;
+        }
+      }
+    }
+    const id = c + 1;
+    for (let r = 0; r < rows; r++) {
+      const n = count[r];
+      if (n < 2) continue;
+      const base = r * MAX_HITS;
+      for (let i = 1; i < n; i++) {   // insertion sort: rows hold only a handful of crossings
+        const v = xs[base + i];
+        let j = i - 1;
+        while (j >= 0 && xs[base + j] > v) { xs[base + j + 1] = xs[base + j]; j--; }
+        xs[base + j + 1] = v;
+      }
+      const row = (r + r0) * W;
+      for (let h = 0; h + 1 < n; h += 2) {
+        const a = Math.max(0, Math.ceil(xs[base + h] - 0.5)), b = Math.min(W - 1, Math.ceil(xs[base + h + 1] - 0.5) - 1);
+        if (b >= a) ids.fill(id, row + a, row + b + 1);
+      }
+    }
+  }
+  // close hairline gaps on shared edges by borrowing the neighbouring pixel
+  for (let i = 1; i < ids.length; i++) if (ids[i] === 0) ids[i] = ids[i - 1];
+  return ids;
 }
 
 function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r1: number, r2: number) {

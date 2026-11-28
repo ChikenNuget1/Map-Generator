@@ -59,6 +59,9 @@ class Culture:
     religion: int
     proto: int                 # proto-language group (related languages share one)
     environment: dict = field(default_factory=dict)
+    parent: int = -1           # culture this one descends from (daughter cultures)
+    founded: int | None = None  # year a daughter culture emerged
+    origin_event: int = -1
 
 
 @dataclass
@@ -183,6 +186,7 @@ class Landmark:
     status: str = "standing"
     status_event: int = -1
     status_year: int | None = None
+    architect: int = -1
     name_spec: dict = field(default_factory=dict)
 
 

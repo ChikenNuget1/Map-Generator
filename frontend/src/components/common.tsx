@@ -48,7 +48,11 @@ export function RichText({ text, className }: { text?: string; className?: strin
     } else if (kind === "event") {
       parts.push(<EntityLink key={key++} kind={kind} id={id}><RichInline text={idx.event(id)?.name || idx.event(id)?.title || ""} plain /></EntityLink>);
     } else {
-      parts.push(<EntityLink key={key++} kind={kind} id={id} form={form} />);
+      const startsSentence = i === 0 || /[.!?]\s+$/.test(text.slice(Math.max(0, i - 3), i));
+      const label = idx.name(kind, id, form);
+      parts.push(<EntityLink key={key++} kind={kind} id={id} form={form}>
+        {startsSentence && /^[a-z]/.test(label) ? label.charAt(0).toUpperCase() + label.slice(1) : undefined}
+      </EntityLink>);
     }
     last = i + m[0].length;
   }

@@ -9,8 +9,9 @@ export const LANE_OF: Record<string, number> = {
   reform: 1, revolution: 1, coup: 1, imperial_proclamation: 1, succession_crisis: 1, alliance: 1, capital_moved: 1,
   alliance_broken: 1, marriage_alliance: 1, submission: 1, landfall: 1,
   religion_founded: 2, conversion: 2, schism: 2, landmark_built: 2, landmark_rebuilt: 2, industrialisation: 2, trade_pact: 2,
-  settlement_founded: 2,
+  settlement_founded: 2, culture_emerged: 2, work: 2, discovery: 2, golden_age: 2,
   plague: 3, famine: 3, earthquake: 3, flood: 3, great_fire: 3, beast_incursion: 3, collapse: 3, witch_hunt: 3,
+  economic_crisis: 3,
 };
 export const LANES = [
   { name: "Conflict", colour: "var(--lane-conflict)" },

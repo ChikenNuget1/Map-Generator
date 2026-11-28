@@ -73,6 +73,8 @@ export function CultureProfile({ c }: { c: Culture }) {
   const countries = idx.p.entities.countries.filter((x) => x.culture === c.id);
   const settlements = idx.p.entities.settlements.filter((s) => s.culture === c.id && s.ruined === null);
   const lang = c.language;
+  const daughters = idx.p.entities.cultures.filter((x) => x.parent === c.id);
+  const parent = c.parent !== undefined && c.parent >= 0 ? c.parent : -1;
   return (
     <div className="profile">
       <EntityHeader kind="culture" id={c.id} name={c.name} notes={c.notes} lore kindLabel="People"
@@ -84,6 +86,9 @@ export function CultureProfile({ c }: { c: Culture }) {
       </StatGrid>
       <p className="lead"><RichText text={c.text?.description} /></p>
       <Facts rows={[
+        ["Descended from", parent >= 0 ? <><EntityLink kind="culture" id={parent} />{c.founded ? <span className="muted"> · became distinct around {c.founded}</span> : null}</> : null],
+        ["Emerged through", c.origin_event !== undefined && c.origin_event >= 0 ? <EntityLink kind="event" id={c.origin_event} /> : null],
+        ["Daughter peoples", daughters.length ? <>{daughters.map((x, i) => <span key={x.id}>{i ? ", " : ""}<EntityLink kind="culture" id={x.id} /></span>)}</> : null],
         ["Inspired by", c.inspirations.map(([k, w]) => `${titleCase(k)}${c.inspirations.length > 1 ? ` (${Math.round(w * 100)}%)` : ""}`).join(" + ")],
         ["Homeland", <EntityLink kind="feature" id={c.landmass} />],
         ["Old faith", <EntityLink kind="religion" id={c.religion} />],
@@ -93,7 +98,13 @@ export function CultureProfile({ c }: { c: Culture }) {
       ]} />
       {lang && (
         <Section title={`The ${lang.name} language`}>
-          <p className="muted small">Family {lang.family + 1}{lang.sound_changes.length ? ` · drifted from its ancestor by ${lang.sound_changes.join(", ")}` : ""} · {lang.head_first ? "nouns before adjectives" : "adjectives before nouns"}</p>
+          <p className="muted small">Language family {lang.family + 1}{parent >= 0 && <> · descends from <EntityLink kind="culture" id={parent}>{idx.culture(parent)?.language?.name || idx.name("culture", parent)}</EntityLink></>} · {lang.head_first ? "nouns before adjectives" : "adjectives before nouns"}</p>
+          {lang.sound_changes.length > 0 && (
+            <div className="reasons" style={{ margin: "6px 0 10px" }} aria-label="Sound changes from its ancestor">
+              <span className="muted small">Sound changes:</span>
+              {lang.sound_changes.map((sc) => <span key={sc} className="reason">{sc}</span>)}
+            </div>
+          )}
           <div className="lexicon">{Object.entries(lang.words).map(([k, v]) => <div key={k}><i>{v}</i>{k}</div>)}</div>
         </Section>
       )}

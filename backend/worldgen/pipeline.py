@@ -28,7 +28,7 @@ DEPENDS = {
     "cultures": ("geography", "resources"),
     "history": ("geography", "resources", "cultures"),
     "present": ("geography", "resources", "cultures", "history"),
-    "naming": ("geography", "cultures", "history"),
+    "naming": ("geography", "cultures", "history", "present"),
     "narrative": ("geography", "cultures", "history", "present", "naming"),
 }
 CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
@@ -63,7 +63,7 @@ def _run(stage: str, cfg: WorldConfig, st: dict):
     if stage == "present":
         return generate_present(cfg, st["geography"], st["resources"], st["cultures"], st["history"])
     if stage == "naming":
-        return generate_names(cfg, st["geography"], st["cultures"], st["history"])
+        return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"])
     if stage == "narrative":
         return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"])
     raise ValueError(stage)

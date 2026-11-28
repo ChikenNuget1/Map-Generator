@@ -421,3 +421,42 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------------------------------------------------------------- charts (phase 2) */
+/* categorical series slots, validated for CVD separation on each theme's surface */
+:root {
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4;
+}
+:root[data-theme="dark"] {
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
+}
+.price-chart svg { display: block; overflow: visible; touch-action: none; }
+.price-chart svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.price-chart .grid { stroke: var(--rule); stroke-width: 1; }
+.price-chart .grid.base { stroke: var(--rule-strong); }
+.price-chart .grid.era { stroke-dasharray: 2 3; }
+.price-chart .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.price-chart .crosshair { stroke: var(--ink-2); stroke-width: 1; }
+.price-chart .shock.linked { cursor: pointer; }
+.chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px; }
+.legend-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px;
+  background: var(--surface-2); border: 1px solid var(--rule); color: var(--ink); cursor: pointer; }
+.legend-toggle i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend-toggle[aria-pressed="false"] { color: var(--muted); background: transparent; text-decoration: line-through; }
+.legend-toggle[aria-pressed="false"] i { opacity: 0.35; }
+.chart-tip { position: absolute; top: 4px; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; pointer-events: none; min-width: 130px; z-index: 2; }
+.chart-tip-year { color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+.chart-tip-row { display: flex; align-items: center; gap: 6px; }
+.chart-tip-row i { width: 10px; height: 3px; border-radius: 2px; }
+.chart-tip-row b { font-variant-numeric: tabular-nums; min-width: 36px; }
+.chart-tip-row span { color: var(--ink-2); }
+.chart-table-wrap { max-height: 220px; overflow: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.chart-table th, .chart-table td { padding: 3px 8px; text-align: right; border-bottom: 1px solid var(--rule); }
+.chart-table thead th { position: sticky; top: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 600; }
+.chart-table tbody th { text-align: left; color: var(--ink-2); font-weight: 500; }
+.lineage { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.lineage ul { list-style: none; padding-left: 18px; margin: 4px 0 0; display: grid; gap: 4px; border-left: 1px solid var(--rule-strong); }
+.lineage li .muted { font-size: 12.5px; }
+.influence-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 38px; gap: 8px; align-items: center; }

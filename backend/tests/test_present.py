@@ -64,8 +64,9 @@ def test_roads_run_over_land_between_settlements(world):
 def test_narrative_tokens_resolve(world):
     h = world.history
     sizes = {"country": len(h.countries), "settlement": len(h.settlements), "figure": len(h.figures),
-             "event": len(h.events), "religion": len(h.religions), "culture": len(world.cultures.cultures),
-             "feature": len(world.geography.features), "landmark": len(h.landmarks), "dynasty": len(h.dynasties)}
+             "event": len(h.events), "religion": len(h.religions), "culture": len(h.cultures),
+             "feature": len(world.geography.features), "landmark": len(h.landmarks), "dynasty": len(h.dynasties),
+             "province": len(world.present.provinces), "faction": len(world.present.factions)}
     texts = []
     for section in world.narrative.data.values():
         if isinstance(section, dict):

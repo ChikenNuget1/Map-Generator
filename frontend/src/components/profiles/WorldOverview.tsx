@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { fmtPop } from "../../world";
+import type { Culture } from "../../types";
 import { Callout, EntityLink, Flag, RichText, Section, Stat, StatGrid, useNav } from "../common";
+import PriceChart from "../PriceChart";
 import Icon from "../icons";
 import { EventList } from "./EventList";
 
@@ -10,6 +12,18 @@ function readTipsDismissed(): boolean {
   } catch {
     return false;
   }
+}
+
+function CultureNode({ c, kidsOf }: { c: Culture; kidsOf: (id: number) => Culture[] }) {
+  const kids = kidsOf(c.id);
+  return (
+    <li>
+      <EntityLink kind="culture" id={c.id} />
+      {c.language?.name && <span className="muted"> · {c.language.name}</span>}
+      {c.founded ? <span className="muted"> · from {c.founded}</span> : null}
+      {kids.length > 0 && <ul>{kids.map((k) => <CultureNode key={k.id} c={k} kidsOf={kidsOf} />)}</ul>}
+    </li>
+  );
 }
 
 export default function WorldOverview() {
@@ -24,6 +38,29 @@ export default function WorldOverview() {
   const fallen = p.entities.countries.filter((c) => c.ended !== null);
   const cities = p.entities.settlements.filter((s) => s.ruined === null).sort((a, b) => b.population - a.population).slice(0, 8);
   const major = p.entities.events.filter((e) => e.importance >= 4);
+  const works = useMemo(() => {
+    const perRole = new Map<string, number>();
+    const picked = p.entities.events.filter((e) => e.type === "work")
+      .sort((a, b) => b.importance - a.importance || b.year - a.year)
+      .filter((e) => {
+        const n = perRole.get(e.data.role) || 0;
+        if (n >= 2) return false;
+        perRole.set(e.data.role, n + 1);
+        return true;
+      })
+      .slice(0, 10);
+    return picked.sort((a, b) => a.year - b.year);
+  }, [p]);
+  const families = useMemo(() => {
+    const roots = p.entities.cultures.filter((c) => c.parent === undefined || c.parent < 0);
+    const byFamily = new Map<number, Culture[]>();
+    for (const c of roots) {
+      const fam = c.language?.family ?? c.id;
+      byFamily.set(fam, [...(byFamily.get(fam) || []), c]);
+    }
+    return [...byFamily.entries()].sort((a, b) => a[0] - b[0]);
+  }, [p]);
+  const children = (id: number) => p.entities.cultures.filter((c) => c.parent === id);
 
   const interesting = useMemo(() => {
     const picks: { kind: "settlement" | "event" | "figure"; id: number }[] = [];
@@ -98,12 +135,42 @@ export default function WorldOverview() {
         ))}</div>
       </Section>
 
-      <Section title="Peoples and faiths">
+      <Section title="Peoples and their languages">
+        <ul className="lineage">
+          {families.map(([fam, roots]) => (
+            <li key={fam}>
+              <span className="muted small">Language family {fam + 1}</span>
+              <ul>{roots.map((c) => <CultureNode key={c.id} c={c} kidsOf={children} />)}</ul>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Faiths">
         <div className="reasons">
-          {p.entities.cultures.map((c) => <span key={`c${c.id}`} className="reason"><Icon name="users" size={12} /><EntityLink kind="culture" id={c.id} /></span>)}
           {p.entities.religions.map((r) => <span key={`r${r.id}`} className="reason"><Icon name="sparkles" size={12} /><EntityLink kind="religion" id={r.id} /></span>)}
         </div>
       </Section>
+
+      {p.priceHistory && p.priceHistory.years.length > 2 && (
+        <Section title="Markets through history">
+          <PriceChart data={p.priceHistory} />
+        </Section>
+      )}
+
+      {works.length > 0 && (
+        <Section title="Thinkers, artists and makers">
+          <ul className="list">{works.map((e) => {
+            const author = e.participants.find((x) => x.kind === "figure");
+            return (
+              <li key={e.id}>
+                <EntityLink kind="event" id={e.id} /> <span className="muted">· {e.year}</span>
+                {author && <div className="muted small"><EntityLink kind="figure" id={author.id} />, {e.data.role}</div>}
+              </li>
+            );
+          })}</ul>
+        </Section>
+      )}
 
       <Section title="Turning points">
         <EventList events={major} />

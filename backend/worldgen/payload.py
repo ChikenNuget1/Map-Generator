@@ -59,7 +59,7 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         events.append(d)
     landmarks = [_merge(dump(l), N.get("landmarks", {}).get(str(l.id)), ov("landmark", l.id)) for l in hist.landmarks]
     cultures = [_merge(dump(c), N.get("cultures", {}).get(str(c.id)), {"language": N.get("languages", {}).get(str(c.id))},
-                       {"text": X["cultures"].get(str(c.id), {})}, ov("culture", c.id)) for c in cul.cultures]
+                       {"text": X["cultures"].get(str(c.id), {})}, ov("culture", c.id)) for c in (hist.cultures or cul.cultures)]
     religions = [_merge(dump(r), N.get("religions", {}).get(str(r.id)), {"text": X["religions"].get(str(r.id), {})},
                         ov("religion", r.id)) for r in hist.religions]
     features = []
@@ -74,6 +74,11 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         _merge(d, N.get("features", {}).get(str(f.id)), {"text": X["features"].get(str(f.id), {})}, ov("feature", f.id))
         features.append(d)
 
+    provinces = [_merge(dict(pv), N.get("provinces", {}).get(str(pv["id"])), {"text": X.get("provinces", {}).get(str(pv["id"]), {})},
+                        ov("province", pv["id"])) for pv in pres.provinces]
+    factions = [_merge(dict(fa), N.get("factions", {}).get(str(fa["id"])), {"text": X.get("factions", {}).get(str(fa["id"]), {})},
+                       ov("faction", fa["id"])) for fa in pres.factions]
+    roads = [dict(r, name=N.get("roads", {}).get(str(i), {}).get("name", "")) for i, r in enumerate(pres.roads)]
     relations = [dict(r, summary=X["relations"][i] if i < len(X["relations"]) else "") for i, r in enumerate(pres.relations)]
     tensions = [dict(t, text=X["tensions"][i] if i < len(X["tensions"]) else "") for i, t in enumerate(pres.tensions)]
 
@@ -108,7 +113,8 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
                         "flux": round(r["max_flux"], 2), "feature": river_feature.get(r["id"], -1),
                         "fluxes": [round(float(geo.flux[c]), 2) for c in r["cells"]]} for r in geo.rivers],
             "riverThreshold": geo.river_threshold,
-            "roads": pres.roads, "seaLanes": pres.sea_lanes, "tradeRoutes": pres.trade_routes,
+            "roads": roads, "seaLanes": pres.sea_lanes, "tradeRoutes": pres.trade_routes,
+            "province": pres.province_of.astype(int).tolist() if len(pres.province_of) else [-1] * mesh.n,
             "resources": cell_res,
         },
         "biomes": [{"id": b[0], "key": b[1], "name": b[2], "color": b[3]} for b in BIOME_TABLE],
@@ -118,7 +124,8 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         "tech": TECH,
         "entities": {"countries": countries, "settlements": settlements, "figures": figures, "dynasties": dynasties,
                      "events": events, "landmarks": landmarks, "cultures": cultures, "religions": religions,
-                     "features": features},
+                     "features": features, "provinces": provinces, "factions": factions},
+        "priceHistory": hist.price_history,
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

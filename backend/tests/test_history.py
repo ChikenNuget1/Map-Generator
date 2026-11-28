@@ -2,7 +2,7 @@
 from worldgen.geography.hydrology import LAKE
 
 KIND_LISTS = {"country": "countries", "settlement": "settlements", "figure": "figures", "religion": "religions",
-              "dynasty": "dynasties", "landmark": "landmarks", "event": "events"}
+              "dynasty": "dynasties", "landmark": "landmarks", "event": "events", "culture": "cultures"}
 
 
 def test_causes_precede_effects(world):
