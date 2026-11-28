@@ -1,0 +1,198 @@
+// Indexes over the payload: lookups, token resolution, historical ownership and
+// geometry helpers shared by the map and the profiles.
+import type { Country, Kind, Settlement, WorldEvent, WorldPayload } from "./types";
+
+export const TOKEN_RE = /\[\[(\w+):(-?\d+)(?:\|(\w+))?\]\]/g;
+
+export class WorldIndex {
+  p: WorldPayload;
+  n: number;
+  neighbors: number[][];
+  eventsByEntity = new Map<string, number[]>();
+  eventsAtSettlement = new Map<number, number[]>();
+  consequencesOf = new Map<number, number[]>();
+  cellOfSettlement = new Map<number, number>();
+  countryLabelCell = new Map<number, number>();
+
+  constructor(p: WorldPayload) {
+    this.p = p;
+    const m = p.map;
+    this.n = m.points.length / 2;
+    this.neighbors = Array.from({ length: this.n }, () => [] as number[]);
+    for (let i = 0; i < m.edges.length; i += 4) {
+      const a = m.edges[i], b = m.edges[i + 1];
+      this.neighbors[a].push(b);
+      this.neighbors[b].push(a);
+    }
+    for (const e of p.entities.events) {
+      for (const part of e.participants) this.push(this.eventsByEntity, `${part.kind}:${part.id}`, e.id);
+      if (e.location?.kind === "settlement") this.push(this.eventsAtSettlement, e.location.id, e.id);
+      for (const c of e.causes) this.push(this.consequencesOf, c, e.id);
+    }
+    for (const s of p.entities.settlements) this.cellOfSettlement.set(s.id, s.cell);
+    this.computeCountryLabels(m.territory);
+  }
+
+  private push<K>(map: Map<K, number[]>, key: K, v: number) {
+    const arr = map.get(key);
+    if (arr) arr.push(v);
+    else map.set(key, [v]);
+  }
+
+  // ------------------------------------------------------------ lookups
+  country = (id: number) => this.p.entities.countries[id];
+  settlement = (id: number) => this.p.entities.settlements[id];
+  figure = (id: number) => this.p.entities.figures[id];
+  event = (id: number) => this.p.entities.events[id];
+  culture = (id: number) => this.p.entities.cultures[id];
+  religion = (id: number) => this.p.entities.religions[id];
+  feature = (id: number) => this.p.entities.features[id];
+  dynasty = (id: number) => this.p.entities.dynasties[id];
+  landmark = (id: number) => this.p.entities.landmarks[id];
+
+  entity(kind: string, id: number): any {
+    const E = this.p.entities as any;
+    const plural: Record<string, string> = { country: "countries", dynasty: "dynasties" };
+    const list = E[plural[kind] ?? kind + "s"];
+    return list ? list[id] : undefined;
+  }
+
+  name(kind: string, id: number, form?: string): string {
+    if (id < 0) return "—";
+    const e = this.entity(kind, id);
+    if (!e) return `${kind} ${id}`;
+    if (form === "adj" && e.adjective) return e.adjective;
+    if (kind === "event") return this.plain(e.name || e.title || `event ${id}`);
+    if (kind === "dynasty") return e.display || e.name;
+    return this.plain(e.name || `${kind} ${id}`);
+  }
+
+  plain(text: string): string {
+    return (text || "").replace(TOKEN_RE, (_m, k, i, f) => this.name(k, Number(i), f));
+  }
+
+  eventsFor(kind: Kind, id: number): WorldEvent[] {
+    return (this.eventsByEntity.get(`${kind}:${id}`) || []).map((i) => this.event(i));
+  }
+
+  year(y: number | null | undefined): string {
+    if (y === null || y === undefined) return "present";
+    if (y <= 0) return "before records";
+    return `${y} ${this.p.calendar}`;
+  }
+
+  govLabel(g: string): string {
+    return this.p.governments[g]?.label ?? g;
+  }
+
+  title(figureId: number, countryId: number, year: number): string {
+    const c = this.country(countryId);
+    if (!c) return "";
+    let gov = c.governments[0]?.[0];
+    for (const [g, y] of c.governments) if (y <= year) gov = g;
+    const t = this.p.governments[gov]?.title;
+    if (!t) return "";
+    return this.figure(figureId)?.gender === "f" ? t[1] : t[0];
+  }
+
+  // ----------------------------------------------------- historical state
+  ownerAt(s: Settlement, year: number): number {
+    if (s.founded > year) return -2; // not yet founded
+    if (s.ruined !== null && s.ruined <= year) return -3;
+    let owner = -1;
+    for (const [pid, start] of s.owners) {
+      if (start <= year) owner = pid;
+      else break;
+    }
+    return owner;
+  }
+
+  /** Per-cell owner at a given year (uses present-day catchments as an approximation). */
+  territoryAt(year: number): Int32Array {
+    const m = this.p.map;
+    const out = new Int32Array(this.n).fill(-1);
+    if (year >= this.p.presentYear) {
+      for (let c = 0; c < this.n; c++) out[c] = m.territory[c];
+      return out;
+    }
+    const owners = this.p.entities.settlements.map((s) => this.ownerAt(s, year));
+    for (let c = 0; c < this.n; c++) {
+      const sid = m.catchment[c];
+      if (sid >= 0) out[c] = owners[sid] >= 0 ? owners[sid] : -1;
+    }
+    return out;
+  }
+
+  countryExistsAt(c: Country, year: number): boolean {
+    return c.founded <= year && (c.ended === null || c.ended > year);
+  }
+
+  computeCountryLabels(territory: ArrayLike<number>) {
+    // label each country at its cell farthest from any border (multi-source BFS)
+    const dist = new Int32Array(this.n).fill(-1);
+    const queue: number[] = [];
+    for (let c = 0; c < this.n; c++) {
+      const t = territory[c];
+      if (t < 0) continue;
+      if (this.neighbors[c].some((nb) => territory[nb] !== t)) {
+        dist[c] = 0;
+        queue.push(c);
+      }
+    }
+    for (let qi = 0; qi < queue.length; qi++) {
+      const c = queue[qi];
+      for (const nb of this.neighbors[c]) {
+        if (dist[nb] < 0 && territory[nb] === territory[c]) {
+          dist[nb] = dist[c] + 1;
+          queue.push(nb);
+        }
+      }
+    }
+    const best = new Map<number, number>();
+    for (let c = 0; c < this.n; c++) {
+      const t = territory[c];
+      if (t < 0) continue;
+      const cur = best.get(t);
+      if (cur === undefined || dist[c] > dist[cur]) best.set(t, c);
+    }
+    this.countryLabelCell = best;
+    return best;
+  }
+
+  point(cell: number): [number, number] {
+    return [this.p.map.points[cell * 2], this.p.map.points[cell * 2 + 1]];
+  }
+}
+
+export function fmtPop(p: number): string {
+  if (p >= 1e9) return `${(p / 1e9).toFixed(1)} bn`;
+  if (p >= 1e6) return `${(p / 1e6).toFixed(1)} m`;
+  if (p >= 1e4) return `${Math.round(p / 1000)}k`;
+  return Math.round(p).toLocaleString();
+}
+
+export function fmtNum(n: number): string {
+  return Math.round(n).toLocaleString();
+}
+
+export function titleCase(s: string): string {
+  return s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+export function rgb(r: number, g: number, b: number): string {
+  return `rgb(${Math.round(Math.max(0, Math.min(255, r)))},${Math.round(Math.max(0, Math.min(255, g)))},${Math.round(Math.max(0, Math.min(255, b)))})`;
+}
+
+export function mix(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+export const STANCE_COLOURS: Record<string, string> = {
+  war: "#a3312a", hostile: "#c4553f", tense: "#d29a52", neutral: "#9a978d", cordial: "#7ea36a",
+  friendly: "#4f8f5b", allied: "#2f6f8f",
+};

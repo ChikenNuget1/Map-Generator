@@ -1,0 +1,115 @@
+"""Generation pipeline: stage DAG, seeds, persistence documents and regeneration.
+
+    geography → resources → cultures → history → present
+                                          └──→ naming ──→ narrative (also reads present)
+
+Each stage has its own seed (derived from the world seed, or overridden after a
+re-roll), so regenerating one stage leaves the random streams of every other stage
+untouched. Regenerating a stage re-runs it and everything downstream of it.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from .config import STAGES, WorldConfig
+from .culture.cultures import Cultures, generate_cultures
+from .geography import Geography, generate_geography
+from .history import History, generate_history
+from .naming import Names, generate_names
+from .narrative import Narrative, generate_narrative
+from .present import Present, generate_present
+from .resources import Resources, generate_resources
+from .rng import derive_seed
+
+DEPENDS = {
+    "geography": (),
+    "resources": ("geography",),
+    "cultures": ("geography", "resources"),
+    "history": ("geography", "resources", "cultures"),
+    "present": ("geography", "resources", "cultures", "history"),
+    "naming": ("geography", "cultures", "history"),
+    "narrative": ("geography", "cultures", "history", "present", "naming"),
+}
+CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
+           "present": Present, "naming": Names, "narrative": Narrative}
+REGENERABLE = {
+    "geography": "New geography (regenerates the whole world)",
+    "resources": "Re-roll resources and settlement sites (and everything built on them)",
+    "cultures": "Re-roll cultures and religions, then replay history",
+    "history": "Replay history on the same land and peoples",
+    "naming": "New names only — structure, dates and borders stay identical",
+}
+
+
+def downstream(stage: str) -> list[str]:
+    """``stage`` plus every stage that depends on it, in pipeline order."""
+    affected = {stage}
+    for s in STAGES:
+        if any(d in affected for d in DEPENDS[s]):
+            affected.add(s)
+    return [s for s in STAGES if s in affected]
+
+
+def _run(stage: str, cfg: WorldConfig, st: dict):
+    if stage == "geography":
+        return generate_geography(cfg)
+    if stage == "resources":
+        return generate_resources(cfg, st["geography"])
+    if stage == "cultures":
+        return generate_cultures(cfg, st["geography"], st["resources"])
+    if stage == "history":
+        return generate_history(cfg, st["geography"], st["resources"], st["cultures"])
+    if stage == "present":
+        return generate_present(cfg, st["geography"], st["resources"], st["cultures"], st["history"])
+    if stage == "naming":
+        return generate_names(cfg, st["geography"], st["cultures"], st["history"])
+    if stage == "narrative":
+        return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"])
+    raise ValueError(stage)
+
+
+@dataclass
+class World:
+    config: WorldConfig
+    stages: dict = field(default_factory=dict)
+    timings: dict = field(default_factory=dict)
+
+    def __getattr__(self, item):
+        stages = self.__dict__.get("stages", {})
+        if item in stages:
+            return stages[item]
+        raise AttributeError(item)
+
+    def to_documents(self) -> dict:
+        return {name: self.stages[name].to_json() for name in STAGES if name in self.stages}
+
+    @classmethod
+    def from_documents(cls, config: WorldConfig, docs: dict) -> "World":
+        return cls(config=config, stages={name: CLASSES[name].from_json(docs[name]) for name in STAGES if name in docs})
+
+
+def generate_world(cfg: WorldConfig, progress=None) -> World:
+    cfg = cfg.validated()
+    world = World(config=cfg)
+    for stage in STAGES:
+        t = time.perf_counter()
+        if progress:
+            progress(stage)
+        world.stages[stage] = _run(stage, cfg, world.stages)
+        world.timings[stage] = round(time.perf_counter() - t, 3)
+    return world
+
+
+def regenerate(world: World, stage: str, seed: int | None = None) -> tuple[World, list[str]]:
+    if stage not in REGENERABLE:
+        raise ValueError(f"stage '{stage}' cannot be regenerated on its own")
+    cfg = world.config
+    current = cfg.stage_seed(stage)
+    cfg.stage_seeds[stage] = int(seed) if seed is not None else derive_seed(current, "reroll")
+    redo = downstream(stage)
+    for s in redo:
+        t = time.perf_counter()
+        world.stages[s] = _run(s, cfg, world.stages)
+        world.timings[s] = round(time.perf_counter() - t, 3)
+    return world, redo
