@@ -1,8 +1,9 @@
 import type { WorldEvent } from "../../types";
 import { fmtNum, titleCase } from "../../world";
 import { Chip, EntityLink, Facts, RichText, Section, useNav } from "../common";
+import Icon, { KIND_ICON } from "../icons";
 import EntityHeader from "./EntityHeader";
-import { EVENT_ICONS, EventList } from "./EventList";
+import { EVENT_ICONS, EventList, eventColour } from "./EventList";
 
 function Consequence({ c }: { c: Record<string, any> }) {
   const { idx } = useNav();
@@ -52,54 +53,56 @@ export default function EventProfile({ e }: { e: WorldEvent }) {
     const key = p.role || p.kind;
     groupedParts.set(key, [...(groupedParts.get(key) || []), p]);
   }
-  const consequences = e.consequences.slice(0, 30);
+  const consequences = e.consequences.slice(0, 24);
   const d = e.data;
+  const colour = eventColour(e.type);
+  const OUTCOME: Record<string, string> = { victory: "Victory", annexation: "Annexation", white_peace: "No victor", dissolved: "Petered out" };
   return (
     <div className="profile">
-      <EntityHeader kind="event" id={e.id} name={heading} notes={e.notes} lore
-        badge={<span className="event-badge">{EVENT_ICONS[e.type] || "•"}</span>}
+      <EntityHeader kind="event" id={e.id} name={heading} notes={e.notes} lore kindLabel={titleCase(e.type)}
+        badge={<span className="event-dot" style={{ background: colour, width: 40, height: 40, fontSize: 20 }} aria-hidden="true">{EVENT_ICONS[e.type] || "•"}</span>}
         subtitle={<>
-          <Chip>{titleCase(e.type)}</Chip>
-          <span className="muted"> {idx.year(e.year)}{e.end_year && e.end_year !== e.year ? ` – ${idx.year(e.end_year)}` : ""}{d.ongoing ? " – ongoing" : ""}</span>
-          <button className="link-button" onClick={() => setYear(e.year)}>view map in {e.year}</button>
+          <Chip>{"★".repeat(e.importance)}<span className="sr-only"> importance {e.importance} of 5</span></Chip>
+          <span>{idx.year(e.year)}{e.end_year && e.end_year !== e.year ? ` – ${idx.year(e.end_year)}` : ""}</span>
+          {d.ongoing && <Chip colour="var(--neg)">Ongoing</Chip>}
         </>} />
 
       <p className="lead"><RichText text={e.summary} /></p>
+      <button className="btn" onClick={() => setYear(e.year)}><Icon name="clock" size={16} />See the map in {e.year}</button>
 
       <Facts rows={[
         ["Where", e.location?.kind === "settlement" ? <EntityLink kind="settlement" id={e.location.id} /> : null],
         ["Part of", e.parent >= 0 ? <EntityLink kind="event" id={e.parent} /> : null],
-        ["Importance", "★".repeat(e.importance)],
-        ["Casualties", d.casualties ? fmtNum(d.casualties) : null],
-        ["Deaths", d.deaths ? `~${fmtNum(d.deaths)}` : null],
         ["Cause", d.cause ? titleCase(d.cause) : null],
-        ["Outcome", d.outcome ? (typeof d.outcome === "string" ? titleCase(d.outcome) : <>{titleCase(d.outcome.type || "")}{d.outcome.winner !== undefined && d.outcome.winner !== null ? <> · victor <EntityLink kind="country" id={d.outcome.winner} /></> : null}</>) : null],
+        ["Outcome", d.outcome ? (typeof d.outcome === "string" ? titleCase(d.outcome) : <>{OUTCOME[d.outcome.type] ?? titleCase(d.outcome.type || "")}{d.outcome.winner !== undefined && d.outcome.winner !== null ? <> for <EntityLink kind="country" id={d.outcome.winner} /></> : null}</>) : null],
         ["Terms", d.terms ? d.terms.join(", ") : null],
+        ["Casualties", d.casualties ? fmtNum(d.casualties) : null],
+        ["Deaths", d.deaths ? `about ${fmtNum(d.deaths)}` : null],
       ]} />
 
-      <Section title="Participants">
-        <Facts rows={[...groupedParts.entries()].map(([role, parts]) => [titleCase(role), <>{parts.map((p, i) => <span key={i}>{i ? ", " : ""}<EntityLink kind={p.kind} id={p.id} /></span>)}</>] as [string, JSX.Element])} />
+      <Section title="Who was involved">
+        <div className="participants">
+          {e.participants.map((p, i) => (
+            <span key={i} className="participant">
+              <Icon name={KIND_ICON[p.kind] || "sparkles"} size={14} />
+              <EntityLink kind={p.kind} id={p.id} />
+              {p.role && <span className="role">{p.role}</span>}
+            </span>
+          ))}
+        </div>
       </Section>
 
-      {e.causes.length > 0 && (
-        <Section title="Caused by">
-          <EventList events={e.causes.map((i) => idx.event(i))} />
-        </Section>
-      )}
-      {children.length > 0 && (
-        <Section title={e.type === "war" ? "Battles and treaty" : "Sub-events"}>
-          <EventList events={children} />
+      {(e.causes.length > 0 || children.length > 0 || later.length > 0) && (
+        <Section title="Chain of events">
+          {e.causes.length > 0 && <><div className="chain-label">Because of</div><EventList events={e.causes.map((i) => idx.event(i))} /></>}
+          {children.length > 0 && <><div className="chain-label">{e.type === "war" ? "Battles and peace" : "Within it"}</div><EventList events={children} /></>}
+          {later.length > 0 && <><div className="chain-label">Which led to</div><EventList events={later} /></>}
         </Section>
       )}
       {consequences.length > 0 && (
-        <Section title="Consequences">
-          <ul className="consequences">{consequences.map((c, i) => <li key={i}><Consequence c={c} /></li>)}</ul>
-          {e.consequences.length > consequences.length && <div className="muted">…and {e.consequences.length - consequences.length} more</div>}
-        </Section>
-      )}
-      {later.length > 0 && (
-        <Section title="Led to">
-          <EventList events={later} />
+        <Section title="What changed">
+          <ul className="list">{consequences.map((c, i) => <li key={i}><Consequence c={c} /></li>)}</ul>
+          {e.consequences.length > consequences.length && <p className="muted small">…and {e.consequences.length - consequences.length} more changes.</p>}
         </Section>
       )}
     </div>

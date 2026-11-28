@@ -1,10 +1,12 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BaseMode, Overlays } from "../map/render";
 import MapView from "../map/MapView";
 import type { Meta, Selection, WorldPayload } from "../types";
 import { STANCE_COLOURS, WorldIndex } from "../world";
 import { NavContext } from "./common";
+import Icon, { KIND_ICON } from "./icons";
+import Legend from "./Legend";
 import CountryProfile from "./profiles/CountryProfile";
 import EventProfile from "./profiles/EventProfile";
 import { CultureProfile, DynastyProfile, FeatureProfile, FigureProfile, ReligionProfile } from "./profiles/OtherProfiles";
@@ -12,18 +14,20 @@ import SettlementProfile from "./profiles/SettlementProfile";
 import WorldOverview from "./profiles/WorldOverview";
 import Timeline from "./Timeline";
 
-const MODES: [BaseMode, string][] = [
-  ["political", "Political"], ["physical", "Physical"], ["culture", "Cultures"], ["religion", "Religions"],
-  ["elevation", "Elevation"], ["temperature", "Temperature"], ["precipitation", "Rainfall"],
+const MODES: [BaseMode, string, string][] = [
+  ["political", "Political", "flag"], ["physical", "Physical", "mountain"], ["culture", "Peoples", "users"],
+  ["religion", "Faiths", "sparkles"], ["elevation", "Elevation", "ruler"], ["temperature", "Climate", "thermometer"],
+  ["precipitation", "Rainfall", "droplet"],
 ];
-const OVERLAYS: [keyof Overlays, string][] = [
-  ["borders", "Borders"], ["rivers", "Rivers"], ["roads", "Roads"], ["seaLanes", "Sea lanes"], ["tradeRoutes", "Trade routes"],
-  ["settlements", "Settlements"], ["ruins", "Ruins"], ["resources", "Resources"], ["labels", "Labels"],
+const OVERLAYS: [keyof Overlays, string, string][] = [
+  ["borders", "Borders", "#3e2a1e"], ["rivers", "Rivers", "#4a7aa8"], ["roads", "Roads", "#7a4e2e"],
+  ["seaLanes", "Sea lanes", "#7d93a8"], ["tradeRoutes", "Trade routes", "#c48010"], ["settlements", "Settlements", "#2a231d"],
+  ["ruins", "Ruins", "#6d5644"], ["resources", "Resources", "#56606e"], ["labels", "Labels", "#8a8174"],
 ];
 
-interface Props { worldId: string; meta: Meta; onExit: () => void }
+interface Props { worldId: string; meta: Meta; onExit: () => void; theme: string; onToggleTheme: () => void }
 
-export default function Atlas({ worldId, meta, onExit }: Props) {
+export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: Props) {
   const [payload, setPayload] = useState<WorldPayload | null>(null);
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<Selection>({ kind: "world", id: 0 });
@@ -35,12 +39,18 @@ export default function Atlas({ worldId, meta, onExit }: Props) {
   const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number; nonce: number } | null>(null);
   const [showRelations, setShowRelations] = useState(false);
   const [busy, setBusy] = useState("");
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (keepYear = false) => {
     try {
       const p = await api.load(worldId);
       setPayload(p);
       if (!keepYear) setYearState(p.presentYear);
+      document.title = `${p.name} · Worldbuilding Atlas`;
     } catch (e) {
       setError((e as Error).message);
     }
@@ -50,28 +60,60 @@ export default function Atlas({ worldId, meta, onExit }: Props) {
 
   const idx = useMemo(() => (payload ? new WorldIndex(payload) : null), [payload]);
 
+  const focusOn = useCallback((s: Selection) => {
+    if (!idx) return;
+    let target: [number, number] | null = null;
+    let zoom: number | undefined;
+    if (s.kind === "settlement") { const st = idx.settlement(s.id); target = [st.x, st.y]; zoom = 3; }
+    else if (s.kind === "country") {
+      const cell = idx.countryLabelCell.get(s.id) ?? idx.cellOfSettlement.get(idx.country(s.id).capitals.slice(-1)[0][0]);
+      if (cell !== undefined) target = idx.point(cell);
+    } else if (s.kind === "feature") { target = idx.point(idx.feature(s.id).label_cell); }
+    else if (s.kind === "event") {
+      const ev = idx.event(s.id);
+      if (ev.location?.kind === "settlement") { const st = idx.settlement(ev.location.id); target = [st.x, st.y]; zoom = 2; }
+    }
+    if (target) setFocus({ x: target[0], y: target[1], zoom, nonce: Date.now() });
+  }, [idx]);
+
   const select = useCallback((s: Selection) => {
     setSelection((cur) => {
       if (cur.kind !== s.kind || cur.id !== s.id) setHistory((h) => [...h.slice(-50), cur]);
       return s;
     });
-    if (!idx) return;
-    let target: [number, number] | null = null;
-    let zoom: number | undefined;
-    if (s.kind === "settlement") { const st = idx.settlement(s.id); target = [st.x, st.y]; zoom = 3; }
-    else if (s.kind === "country") { const cell = idx.countryLabelCell.get(s.id) ?? idx.cellOfSettlement.get(idx.country(s.id).capitals.slice(-1)[0][0]); if (cell !== undefined) target = idx.point(cell); }
-    else if (s.kind === "feature") { target = idx.point(idx.feature(s.id).label_cell); }
-    else if (s.kind === "event") { const ev = idx.event(s.id); if (ev.location?.kind === "settlement") { const st = idx.settlement(ev.location.id); target = [st.x, st.y]; zoom = 2; } }
-    if (target) setFocus({ x: target[0], y: target[1], zoom, nonce: Date.now() });
-  }, [idx]);
+    setInspectorOpen(true);
+    inspectorRef.current?.scrollTo({ top: 0 });
+    focusOn(s);
+  }, [focusOn]);
 
-  const back = () => {
+  const back = useCallback(() => {
     setHistory((h) => {
       if (!h.length) return h;
       setSelection(h[h.length - 1]);
       return h.slice(0, -1);
     });
-  };
+  }, []);
+
+  // global keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest("input, textarea, select");
+      if (e.key === "Escape") {
+        if (helpOpen) return setHelpOpen(false);
+        if (layersOpen) return setLayersOpen(false);
+        if (!typing) select({ kind: "world", id: 0 });
+        return;
+      }
+      if (typing) return;
+      if (e.key === "/") { e.preventDefault(); searchRef.current?.focus(); }
+      else if (e.key === "?") setHelpOpen(true);
+      else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); back(); }
+      else if (e.key === "l" || e.key === "L") setLayersOpen((o) => !o);
+      else if (e.key >= "1" && e.key <= "7" && !e.altKey && !e.ctrlKey && !e.metaKey) setMode(MODES[Number(e.key) - 1][0]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [helpOpen, layersOpen, select, back]);
 
   const relationTint = useMemo(() => {
     if (!showRelations || !idx || selection.kind !== "country") return null;
@@ -84,7 +126,7 @@ export default function Atlas({ worldId, meta, onExit }: Props) {
   }, [showRelations, idx, selection]);
 
   const regenerate = async (stage: string) => {
-    if (!confirm(`${meta.regenerable[stage]}?\n\nRenames and notes are kept; cached AI text is cleared.`)) return;
+    if (!confirm(`${meta.regenerable[stage]}?\n\nYour renames and notes are kept.`)) return;
     setBusy(`Regenerating ${stage}…`);
     try {
       await api.regenerate(worldId, stage);
@@ -96,68 +138,113 @@ export default function Atlas({ worldId, meta, onExit }: Props) {
     }
   };
 
-  if (error) return <div className="center-message error">{error} <button onClick={onExit}>Back</button></div>;
-  if (!payload || !idx) return <div className="center-message">Opening the atlas…</div>;
+  if (error) return <div className="center-message"><span className="error">{error}</span><button className="btn" onClick={onExit}>Back to worlds</button></div>;
+  if (!payload || !idx) return <div className="center-message"><Icon name="globe" size={40} className="globe-spin" />Opening the atlas…</div>;
 
-  const nav = { idx, select, setYear: (y: number) => setYearState(Math.max(1, Math.min(payload.presentYear, y))),
-    worldId, llm: meta.llm.available, refresh: () => load(true) };
+  const nav = {
+    idx, select, focusOn, worldId, llm: meta.llm.available, refresh: () => load(true),
+    setYear: (y: number) => setYearState(Math.max(1, Math.min(payload.presentYear, Math.round(y)))),
+  };
+  const crumb = selection.kind === "world" ? "World overview" : `${selection.kind[0].toUpperCase()}${selection.kind.slice(1)} · ${idx.name(selection.kind, selection.id)}`;
 
   return (
     <NavContext.Provider value={nav}>
       <div className="atlas">
         <header className="topbar">
-          <button className="ghost" onClick={onExit} title="All worlds">☰</button>
-          <div className="world-name" onClick={() => select({ kind: "world", id: 0 })}>{payload.name}</div>
-          <span className="muted small">{payload.setting.label} · {payload.world.era}</span>
-          <Search />
-          <div className="spacer" />
-          {busy && <span className="muted small">{busy}</span>}
-          <select value="" onChange={(e) => e.target.value && regenerate(e.target.value)} title="Regenerate part of the world">
-            <option value="">Regenerate…</option>
-            {Object.entries(meta.regenerable).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </header>
-        <div className="main">
-          <aside className="layers">
-            <h4>Map</h4>
-            {MODES.map(([k, label]) => (
-              <label key={k} className="radio"><input type="radio" checked={mode === k} onChange={() => setMode(k)} /> {label}</label>
-            ))}
-            <h4>Layers</h4>
-            {OVERLAYS.map(([k, label]) => (
-              <label key={k} className="check"><input type="checkbox" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} /> {label}</label>
-            ))}
-            <label className="check" title="Tint countries by their relations with the selected country">
-              <input type="checkbox" checked={showRelations} onChange={(e) => setShowRelations(e.target.checked)} /> Relations
-            </label>
-            {showRelations && (
-              <div className="legend">{Object.entries(STANCE_COLOURS).map(([k, c]) => <div key={k}><i style={{ background: c }} />{k}</div>)}</div>
-            )}
-          </aside>
-          <div className="map-column">
-            {year < payload.presentYear && (
-              <div className="history-banner">
-                Viewing the world in <b>{year} {payload.calendar}</b> — borders are reconstructed from who held each settlement.
-                <button onClick={() => setYearState(payload.presentYear)}>Return to present</button>
-              </div>
-            )}
-            <MapView idx={idx} mode={mode} overlays={overlays} year={year} selection={selection} onSelect={select}
-              focus={focus} relationTint={relationTint} highlightRoute={-1} />
-            <Timeline year={year} selection={selection} />
+          <button className="icon-btn" onClick={onExit} aria-label="All worlds" title="All worlds"><Icon name="menu" /></button>
+          <div className="brand">
+            <button className="world-title" onClick={() => select({ kind: "world", id: 0 })} title="World overview">{payload.name}</button>
+            <span className="chip pill">{payload.setting.label} · {payload.presentYear} {payload.calendar}</span>
           </div>
-          <aside className="inspector">
-            <div className="inspector-nav">
-              <button className="ghost" disabled={!history.length} onClick={back}>← Back</button>
-              <button className="ghost" onClick={() => select({ kind: "world", id: 0 })}>World</button>
+          <div className="spacer" />
+          <Search inputRef={searchRef} />
+          <div className="spacer" />
+          <div className="topbar-actions">
+            {busy && <span className="muted small" role="status">{busy}</span>}
+            <RegenerateMenu meta={meta} onPick={regenerate} />
+            <button className="icon-btn" onClick={onToggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Light theme" : "Dark theme"}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
+            <button className="icon-btn" onClick={() => setHelpOpen(true)} aria-label="Help and keyboard shortcuts" title="Help (?)"><Icon name="help" /></button>
+            <button className="icon-btn" onClick={() => setInspectorOpen(!inspectorOpen)} aria-pressed={inspectorOpen}
+              aria-label={inspectorOpen ? "Hide details panel" : "Show details panel"} title="Details panel"><Icon name="panel" /></button>
+          </div>
+        </header>
+
+        <div className={`workspace ${inspectorOpen ? "" : "inspector-closed"}`}>
+          <main className="stage">
+            <div className="map-area">
+              <MapView idx={idx} mode={mode} overlays={overlays} year={year} selection={selection} onSelect={select}
+                focus={focus} relationTint={relationTint} highlightRoute={-1} />
+              <div className="map-toolbar">
+                <div className="segmented" role="radiogroup" aria-label="Map type">
+                  {MODES.map(([k, label, icon], i) => (
+                    <button key={k} role="radio" aria-checked={mode === k} onClick={() => setMode(k)} title={`${label} (${i + 1})`}>
+                      <Icon name={icon} size={15} />{label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ position: "relative" }}>
+                  <button className="btn floating" aria-expanded={layersOpen} onClick={() => setLayersOpen(!layersOpen)} title="Layers (L)">
+                    <Icon name="layers" size={16} />Layers
+                  </button>
+                  {layersOpen && (
+                    <div className="layers-panel floating" role="dialog" aria-label="Map layers">
+                      <h4>Show on map</h4>
+                      {OVERLAYS.map(([k, label, colour]) => (
+                        <label key={k} className="switch">
+                          <span><span className="swatch" style={{ background: colour }} />{label}</span>
+                          <input type="checkbox" role="switch" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} />
+                        </label>
+                      ))}
+                      <h4 style={{ marginTop: 10 }}>Diplomacy</h4>
+                      <label className="switch" title="Tint countries by their relations with the selected country">
+                        <span>Colour by relations</span>
+                        <input type="checkbox" role="switch" checked={showRelations} onChange={(e) => setShowRelations(e.target.checked)} />
+                      </label>
+                      {showRelations && selection.kind !== "country" && <p className="muted small">Select a country to see its friends and rivals.</p>}
+                      {showRelations && (
+                        <div className="legend-items">{Object.entries(STANCE_COLOURS).map(([k, c]) => (
+                          <div key={k} className="legend-item"><span className="legend-swatch" style={{ background: c }} /><span>{k}</span></div>
+                        ))}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <Legend mode={mode} />
+              {year < payload.presentYear && (
+                <div className="history-banner" role="status">
+                  <Icon name="clock" size={16} />
+                  <span>The world in <b>{year} {payload.calendar}</b></span>
+                  <button className="btn" onClick={() => setYearState(payload.presentYear)}>Back to present</button>
+                </div>
+              )}
             </div>
-            <div className="inspector-body" key={`${selection.kind}:${selection.id}`}>
+            <Timeline year={year} selection={selection} />
+          </main>
+
+          <aside className="inspector" aria-label="Details">
+            <div className="inspector-nav">
+              <button className="icon-btn" disabled={!history.length} onClick={back} aria-label="Back" title="Back (Alt+←)"><Icon name="back" /></button>
+              <button className="icon-btn" onClick={() => select({ kind: "world", id: 0 })} aria-label="World overview" title="World overview (Esc)"><Icon name="globe" /></button>
+              <span className="crumb"><Icon name={KIND_ICON[selection.kind] || "globe"} size={14} /> {crumb}</span>
+              {selection.kind !== "world" && (
+                <button className="icon-btn" onClick={() => focusOn(selection)} aria-label="Show on map" title="Show on map"><Icon name="target" /></button>
+              )}
+            </div>
+            <div className="inspector-body" ref={inspectorRef} key={`${selection.kind}:${selection.id}`} aria-live="polite">
               <Inspector selection={selection} />
             </div>
           </aside>
         </div>
+        {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       </div>
     </NavContext.Provider>
   );
+}
+
+function useNavSafe() {
+  return useContext(NavContext);
 }
 
 function Inspector({ selection: s }: { selection: Selection }) {
@@ -178,40 +265,117 @@ function Inspector({ selection: s }: { selection: Selection }) {
   }
 }
 
-function useNavSafe() {
-  return useContext(NavContext);
+function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  const order = ["naming", "history", "cultures", "resources", "geography"];
+  const titles: Record<string, string> = { naming: "New names", history: "Replay history", cultures: "New peoples",
+    resources: "New resources", geography: "New world" };
+  return (
+    <div className="menu" ref={ref}>
+      <button className="btn btn-ghost" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        <Icon name="refresh" size={16} />Regenerate<Icon name="chevronDown" size={14} />
+      </button>
+      {open && (
+        <div className="menu-panel" role="menu">
+          <div className="menu-title">Re-roll part of this world</div>
+          {order.filter((k) => meta.regenerable[k]).map((k) => (
+            <button key={k} role="menuitem" className="menu-item" onClick={() => { setOpen(false); onPick(k); }}>
+              <Icon name={k === "naming" ? "feather" : k === "history" ? "scroll" : k === "cultures" ? "users" : k === "resources" ? "coins" : "globe"} />
+              <div><b>{titles[k]}</b><span>{meta.regenerable[k]}</span></div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
-function Search() {
+function HelpDialog({ onClose }: { onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  return (
+    <div className="dialog-backdrop" onMouseDown={onClose}>
+      <div className="dialog card" role="dialog" aria-modal="true" aria-labelledby="help-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 id="help-title">Exploring the atlas
+          <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close help"><Icon name="close" /></button>
+        </h2>
+        <p className="prose">Everything here is generated from one consistent body of data. Names in the text are links:
+          follow them to move between countries, cities, people and events. Drag the timeline to see the map in an earlier year,
+          or press play to watch borders change.</p>
+        <div className="shortcut-list">
+          <span className="kbd">/</span><span>Search places, people and events</span>
+          <span className="kbd">1</span><span>…<span className="kbd">7</span> switch map type</span>
+          <span className="kbd">L</span><span>Open or close the layers panel</span>
+          <span className="kbd">Esc</span><span>Back to the world overview</span>
+          <span className="kbd">Alt + ←</span><span>Go back</span>
+          <span className="kbd">← ↑ → ↓</span><span>Pan the map (when it has focus)</span>
+          <span className="kbd">+ / −</span><span>Zoom in and out; <span className="kbd">0</span> fits the world</span>
+          <span className="kbd">Enter</span><span>Open the place at the centre of the map</span>
+          <span className="kbd">?</span><span>Show this help</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Search({ inputRef }: { inputRef: React.RefObject<HTMLInputElement> }) {
   const nav = useNavSafe()!;
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const results = useMemo(() => {
     if (q.trim().length < 2) return [];
     const needle = q.toLowerCase();
     const E = nav.idx.p.entities;
     const out: { kind: Selection["kind"]; id: number; label: string; sub: string }[] = [];
     const add = (kind: Selection["kind"], id: number, label: string, sub: string) => {
-      if (label.toLowerCase().includes(needle)) out.push({ kind, id, label, sub });
+      if (label && label.toLowerCase().includes(needle)) out.push({ kind, id, label, sub });
     };
-    E.countries.forEach((c) => add("country", c.id, c.name, c.ended === null ? "country" : `former state ${c.founded}–${c.ended}`));
-    E.settlements.forEach((s) => add("settlement", s.id, s.name, s.ruined === null ? s.stats.tier : "ruins"));
-    E.features.forEach((f) => f.name && add("feature", f.id, f.name, f.kind.replace("_", " ")));
-    E.cultures.forEach((c) => add("culture", c.id, c.name, "culture"));
-    E.religions.forEach((r) => add("religion", r.id, r.name, "religion"));
-    E.figures.forEach((f) => add("figure", f.id, f.name, f.roles.filter((r) => r !== "heir").join(", ") || "figure"));
-    E.events.forEach((e) => e.name && add("event", e.id, nav.idx.plain(e.name), `event ${e.year}`));
-    return out.sort((a, b) => (a.label.toLowerCase().startsWith(needle) ? 0 : 1) - (b.label.toLowerCase().startsWith(needle) ? 0 : 1)).slice(0, 14);
+    E.countries.forEach((c) => add("country", c.id, c.name, c.ended === null ? "Country" : `Former state · ${c.founded}–${c.ended}`));
+    E.settlements.forEach((s) => add("settlement", s.id, s.name, s.ruined === null ? (s.stats.tier || "Settlement") : "Ruins"));
+    E.features.forEach((f) => add("feature", f.id, f.name, f.kind.replace("_", " ")));
+    E.cultures.forEach((c) => add("culture", c.id, c.name, "People"));
+    E.religions.forEach((r) => add("religion", r.id, r.name, "Faith"));
+    E.figures.forEach((f) => add("figure", f.id, f.name, f.roles.filter((r) => r !== "heir").join(", ") || "Person"));
+    E.events.forEach((e) => e.name && add("event", e.id, nav.idx.plain(e.name), `Event · ${e.year}`));
+    return out.sort((a, b) => (a.label.toLowerCase().startsWith(needle) ? 0 : 1) - (b.label.toLowerCase().startsWith(needle) ? 0 : 1)).slice(0, 12);
   }, [q, nav.idx]);
+  const choose = (r: (typeof results)[number]) => {
+    nav.select({ kind: r.kind, id: r.id });
+    setQ("");
+    setOpen(false);
+    inputRef.current?.blur();
+  };
   return (
     <div className="search">
-      <input placeholder="Search places, people, events…" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      <Icon name="search" size={16} />
+      <input ref={inputRef} type="search" placeholder="Search places, people, events…" value={q}
+        role="combobox" aria-expanded={open && results.length > 0} aria-controls="search-results" aria-autocomplete="list"
+        aria-activedescendant={open && results[active] ? `sr-${active}` : undefined} aria-label="Search the world"
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+          else if (e.key === "Enter" && results[active]) choose(results[active]);
+          else if (e.key === "Escape") { setQ(""); inputRef.current?.blur(); }
+        }} />
+      {!q && <span className="kbd">/</span>}
       {open && results.length > 0 && (
-        <div className="search-results">
-          {results.map((r) => (
-            <div key={`${r.kind}:${r.id}`} onMouseDown={() => { nav.select({ kind: r.kind, id: r.id }); setQ(""); setOpen(false); }}>
-              <b>{r.label}</b> <span className="muted small">{r.sub}</span>
+        <div className="search-results" role="listbox" id="search-results">
+          {results.map((r, i) => (
+            <div key={`${r.kind}:${r.id}`} id={`sr-${i}`} role="option" aria-selected={i === active}
+              onMouseEnter={() => setActive(i)} onMouseDown={() => choose(r)}>
+              <Icon name={KIND_ICON[r.kind] || "sparkles"} size={16} />
+              <span>{r.label}</span>
+              <span className="result-sub">{r.sub}</span>
             </div>
           ))}
         </div>

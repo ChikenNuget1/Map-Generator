@@ -1,11 +1,13 @@
 import { ReactNode, useEffect, useState } from "react";
 import { api, LoreResult } from "../../api";
 import { RichText, useNav } from "../common";
+import Icon, { KIND_ICON } from "../icons";
 
 interface Props {
   kind: string;
   id: number;
   name: string;
+  kindLabel?: string;
   subtitle?: ReactNode;
   badge?: ReactNode;
   notes?: string;
@@ -13,7 +15,7 @@ interface Props {
 }
 
 /** Profile header with rename, user notes and (optional) LLM-written prose. */
-export default function EntityHeader({ kind, id, name, subtitle, badge, notes, lore }: Props) {
+export default function EntityHeader({ kind, id, name, kindLabel, subtitle, badge, notes, lore }: Props) {
   const { worldId, refresh, llm } = useNav();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
@@ -33,28 +35,28 @@ export default function EntityHeader({ kind, id, name, subtitle, badge, notes, l
   };
 
   return (
-    <header className="entity-header">
-      <div className="entity-kind">{kind}</div>
+    <header>
+      <div className="entity-kind"><Icon name={KIND_ICON[kind] || "sparkles"} size={14} />{kindLabel ?? kind}</div>
       <div className="entity-title-row">
         {badge}
         {editing ? (
           <form onSubmit={(e) => { e.preventDefault(); save({ name: draft }); setEditing(false); }} className="rename">
-            <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <button type="submit">Save</button>
-            <button type="button" onClick={() => { save({ name: "" }); setEditing(false); }} title="Restore generated name">Reset</button>
+            <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="New name" />
+            <button className="btn btn-primary" type="submit">Save</button>
+            <button className="btn" type="button" onClick={() => { save({ name: "" }); setEditing(false); }} title="Restore the generated name">Reset</button>
           </form>
         ) : (
           <h2 className="entity-title"><RichText text={name} /></h2>
         )}
         <div className="entity-actions">
-          {!editing && <button className="icon" title="Rename" onClick={() => setEditing(true)}>✎</button>}
-          <button className="icon" title="Notes" onClick={() => setShowNotes(!showNotes)}>¶</button>
+          {!editing && <button className="icon-btn" title="Rename" aria-label="Rename" onClick={() => setEditing(true)}><Icon name="pencil" size={17} /></button>}
+          <button className="icon-btn" title="Your notes" aria-label="Your notes" aria-pressed={showNotes} onClick={() => setShowNotes(!showNotes)}><Icon name="note" size={17} /></button>
         </div>
       </div>
       {subtitle && <div className="entity-subtitle">{subtitle}</div>}
       {showNotes && (
         <div className="notes">
-          <textarea placeholder="Your notes on this entity (saved with the world)" value={noteDraft}
+          <textarea placeholder="Your notes — saved with the world" value={noteDraft} aria-label="Your notes"
             onChange={(e) => setNoteDraft(e.target.value)} onBlur={() => noteDraft !== (notes || "") && save({ notes: noteDraft })} />
         </div>
       )}
@@ -87,26 +89,27 @@ function LorePanel({ kind, id }: { kind: string; id: number }) {
   return (
     <div className="lore">
       {!r && (
-        <button className="lore-button" disabled={state.loading} onClick={run}>
-          {state.loading ? "Writing from the facts…" : "✦ Write an encyclopedia entry (AI)"}
+        <button className="btn" disabled={state.loading} onClick={run}>
+          <Icon name="feather" size={16} />{state.loading ? "Writing from the facts…" : "Write an encyclopedia entry"}
         </button>
       )}
-      {state.error && <div className="error">{state.error}</div>}
+      {state.error && <div className="error" role="alert">{state.error}</div>}
       {r && (
         <div className="lore-text">
           <div className={`lore-check ${r.report.ok ? "ok" : "warn"}`}>
-            {r.report.ok ? "✓ Consistent with the world data" : "⚠ Check against the data"}
+            <Icon name={r.report.ok ? "check" : "alert"} size={15} />
+            {r.report.ok ? "Consistent with the world data" : "Some statements could not be matched to the data"}
             {!r.report.ok && (
-              <span className="lore-issues">
-                {r.report.unknown_entities.length > 0 && ` · unknown entities: ${r.report.unknown_entities.join(", ")}`}
-                {r.report.unsupported_numbers.length > 0 && ` · unsupported numbers: ${r.report.unsupported_numbers.join(", ")}`}
-                {r.report.unrecognised_names.length > 0 && ` · unrecognised names: ${r.report.unrecognised_names.join(", ")}`}
+              <span className="muted">
+                {r.report.unknown_entities.length > 0 && ` · unknown: ${r.report.unknown_entities.join(", ")}`}
+                {r.report.unsupported_numbers.length > 0 && ` · numbers: ${r.report.unsupported_numbers.join(", ")}`}
+                {r.report.unrecognised_names.length > 0 && ` · names: ${r.report.unrecognised_names.join(", ")}`}
               </span>
             )}
-            <button className="link-button" onClick={run}>regenerate</button>
+            <button className="text-btn" onClick={run}>Rewrite</button>
           </div>
           {r.text.split(/\n\n+/).map((para, i) => <p key={i}><RichText text={para} /></p>)}
-          <div className="muted small">Written by {r.model} from this entity's fact sheet; the structured data remains authoritative.</div>
+          <div className="muted small">Written by {r.model} from this entry's facts. The data shown elsewhere remains authoritative.</div>
         </div>
       )}
     </div>

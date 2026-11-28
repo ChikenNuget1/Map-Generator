@@ -1,6 +1,8 @@
 import type { Culture, Dynasty, Feature, Figure, Religion } from "../../types";
-import { fmtNum, titleCase } from "../../world";
-import { Chip, EntityLink, Facts, RichText, Section, useNav } from "../common";
+import { fmtNum, fmtPop, titleCase } from "../../world";
+import { regionColour } from "../../map/render";
+import { rgb } from "../../world";
+import { Chip, EntityLink, Facts, RichText, Section, Stat, StatGrid, useNav } from "../common";
 import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
 
@@ -8,23 +10,31 @@ export function FigureProfile({ f }: { f: Figure }) {
   const { idx } = useNav();
   const reigns = idx.p.entities.countries.flatMap((c) => c.rulers.filter((r) => r[0] === f.id).map((r) => ({ c, r })));
   const children = idx.p.entities.figures.filter((x) => x.parent === f.id);
+  const age = (f.died ?? idx.p.presentYear) - f.born;
+  const roles = f.roles.filter((r) => r !== "heir");
   return (
     <div className="profile">
-      <EntityHeader kind="figure" id={f.id} name={f.name} notes={f.notes} lore
-        subtitle={<>{f.roles.filter((r) => r !== "heir").map((r) => <Chip key={r}>{r}</Chip>)}
-          <span className="muted"> {idx.year(f.born)} – {f.died !== null ? idx.year(f.died) : "living"}</span></>} />
+      <EntityHeader kind="figure" id={f.id} name={f.name} notes={f.notes} lore kindLabel={roles.length ? titleCase(roles.join(" · ")) : "Person"}
+        subtitle={<span>{f.born > 0 ? f.born : "?"} – {f.died !== null ? f.died : "living"} {idx.p.calendar}</span>} />
+      <StatGrid>
+        {reigns.length > 0 && <Stat label="Ruled" icon="crown" value={<EntityLink kind="country" id={reigns[0].c.id} />}
+          sub={`${idx.title(f.id, reigns[0].c.id, reigns[0].r[1])}, ${reigns[0].r[1]}–${reigns[0].r[2] ?? "today"}`} />}
+        {reigns.length === 0 && f.polity >= 0 && <Stat label="Served" icon="flag" value={<EntityLink kind="country" id={f.polity} />} />}
+        <Stat label={f.died !== null ? "Lived" : "Age"} icon="calendar" value={`${age} years`} sub={f.death_cause && f.death_cause !== "natural" ? f.death_cause : undefined} />
+      </StatGrid>
       <p className="lead"><RichText text={f.text?.description} /></p>
       <Facts rows={[
-        ["Reign", reigns.length ? <>{reigns.map(({ c, r }, i) => <span key={i}>{idx.title(f.id, c.id, r[1])} of <EntityLink kind="country" id={c.id} />, {r[1]}–{r[2] ?? "present"}</span>)}</> : null],
-        ["Dynasty", f.dynasty >= 0 ? <EntityLink kind="dynasty" id={f.dynasty} /> : null],
+        ["House", f.dynasty >= 0 ? <EntityLink kind="dynasty" id={f.dynasty} /> : null],
         ["Parent", f.parent >= 0 ? <EntityLink kind="figure" id={f.parent} /> : null],
         ["Children", children.length ? <>{children.map((x, i) => <span key={x.id}>{i ? ", " : ""}<EntityLink kind="figure" id={x.id} /></span>)}</> : null],
-        ["Culture", <EntityLink kind="culture" id={f.culture} />],
-        ["Served", f.polity >= 0 && !reigns.length ? <EntityLink kind="country" id={f.polity} /> : null],
-        ["Deeds", Object.entries(f.deeds).filter(([, v]) => v).map(([k, v]) => `${titleCase(k)}: ${v}`).join(" · ")],
-        ["Death", f.death_cause && f.death_cause !== "natural" ? f.death_cause : null],
+        ["People", <EntityLink kind="culture" id={f.culture} />],
       ]} />
-      <Section title="Events">
+      {Object.values(f.deeds).some(Boolean) && (
+        <Section title="Deeds">
+          <div className="reasons">{Object.entries(f.deeds).filter(([, v]) => v).map(([k, v]) => <span key={k} className="reason">{titleCase(k)} <b>{v}</b></span>)}</div>
+        </Section>
+      )}
+      <Section title="In the chronicles">
         <EventList events={idx.eventsFor("figure", f.id)} />
       </Section>
     </div>
@@ -35,19 +45,23 @@ export function DynastyProfile({ d }: { d: Dynasty }) {
   const { idx } = useNav();
   const members = idx.p.entities.figures.filter((f) => f.dynasty === d.id);
   const rulers = idx.p.entities.countries.flatMap((c) => c.rulers.filter((r) => idx.figure(r[0])?.dynasty === d.id).map((r) => ({ c, r })));
+  const last = rulers[rulers.length - 1];
   return (
     <div className="profile">
-      <EntityHeader kind="dynasty" id={d.id} name={d.display || d.name} notes={d.notes}
-        subtitle={<span className="muted">founded {idx.year(d.founded)} in <EntityLink kind="country" id={d.polity} /></span>} />
+      <EntityHeader kind="dynasty" id={d.id} name={d.display || d.name} notes={d.notes} kindLabel="Ruling house"
+        subtitle={<span>Founded {idx.year(d.founded)} in <EntityLink kind="country" id={d.polity} /></span>} />
+      <StatGrid>
+        <Stat label="Founder" icon="person" value={<EntityLink kind="figure" id={d.founder} />} />
+        <Stat label="Rulers" icon="crown" value={rulers.length} sub={last ? `last: ${last.r[1]}–${last.r[2] ?? "today"}` : undefined} />
+      </StatGrid>
       <Facts rows={[
-        ["Founder", <EntityLink kind="figure" id={d.founder} />],
-        ["Origin", d.origin_event >= 0 ? <EntityLink kind="event" id={d.origin_event} /> : null],
-        ["Culture", <EntityLink kind="culture" id={d.culture} />],
+        ["Rose through", d.origin_event >= 0 ? <EntityLink kind="event" id={d.origin_event} /> : null],
+        ["People", <EntityLink kind="culture" id={d.culture} />],
         ["Members recorded", members.length],
       ]} />
-      <Section title={`Rulers of the house (${rulers.length})`}>
-        <ol className="rulers">{rulers.map(({ c, r }, i) => (
-          <li key={i}><EntityLink kind="figure" id={r[0]} /> <span className="muted">{idx.title(r[0], c.id, r[1])} of {c.name}, {r[1]}–{r[2] ?? "present"}</span></li>
+      <Section title="Rulers of the house">
+        <ol className="list rulers">{rulers.map(({ c, r }, i) => (
+          <li key={i}><EntityLink kind="figure" id={r[0]} /> <span className="muted">{idx.title(r[0], c.id, r[1])} of {c.name}, {r[1]}–{r[2] ?? "today"}</span></li>
         ))}</ol>
       </Section>
     </div>
@@ -61,25 +75,30 @@ export function CultureProfile({ c }: { c: Culture }) {
   const lang = c.language;
   return (
     <div className="profile">
-      <EntityHeader kind="culture" id={c.id} name={c.name} notes={c.notes} lore
+      <EntityHeader kind="culture" id={c.id} name={c.name} notes={c.notes} lore kindLabel="People"
+        badge={<span className="legend-swatch" style={{ width: 22, height: 22, marginTop: 8, background: rgb(...regionColour("culture", c.id)) }} aria-hidden="true" />}
         subtitle={<>{c.traits.map((t) => <Chip key={t}>{t}</Chip>)}</>} />
+      <StatGrid>
+        <Stat label="Townsfolk" icon="users" value={fmtPop(settlements.reduce((a, s) => a + s.population, 0))} sub={`${settlements.length} settlements`} />
+        <Stat label="States" icon="flag" value={countries.filter((x) => x.ended === null).length} sub={`${countries.length} in all of history`} />
+      </StatGrid>
       <p className="lead"><RichText text={c.text?.description} /></p>
       <Facts rows={[
         ["Inspired by", c.inspirations.map(([k, w]) => `${titleCase(k)}${c.inspirations.length > 1 ? ` (${Math.round(w * 100)}%)` : ""}`).join(" + ")],
         ["Homeland", <EntityLink kind="feature" id={c.landmass} />],
-        ["Folk religion", <EntityLink kind="religion" id={c.religion} />],
-        ["Architecture", `${c.materials.join(", ")}; ${c.architecture.join(", ")}`],
-        ["Staples", c.staples.join(", ")],
-        ["Settlements today", `${settlements.length} (${fmtNum(settlements.reduce((a, s) => a + s.population, 0))} townsfolk)`],
+        ["Old faith", <EntityLink kind="religion" id={c.religion} />],
+        ["Builds with", c.materials.join(", ")],
+        ["Architecture", c.architecture.join(", ")],
+        ["Staple foods", c.staples.join(", ")],
       ]} />
       {lang && (
-        <Section title={`Language: ${lang.name}`}>
-          <p className="muted small">Language family {lang.family + 1}{lang.sound_changes.length ? ` · sound changes from the proto-language: ${lang.sound_changes.join(", ")}` : ""} · word order: {lang.head_first ? "head before modifier" : "modifier before head"}</p>
-          <div className="lexicon">{Object.entries(lang.words).map(([k, v]) => <span key={k}><i>{v}</i> {k}</span>)}</div>
+        <Section title={`The ${lang.name} language`}>
+          <p className="muted small">Family {lang.family + 1}{lang.sound_changes.length ? ` · drifted from its ancestor by ${lang.sound_changes.join(", ")}` : ""} · {lang.head_first ? "nouns before adjectives" : "adjectives before nouns"}</p>
+          <div className="lexicon">{Object.entries(lang.words).map(([k, v]) => <div key={k}><i>{v}</i>{k}</div>)}</div>
         </Section>
       )}
       <Section title="States of this people">
-        <ul>{countries.map((x) => <li key={x.id}><EntityLink kind="country" id={x.id} /> <span className="muted">{x.founded}–{x.ended ?? "present"}</span></li>)}</ul>
+        <ul className="list">{countries.map((x) => <li key={x.id}><EntityLink kind="country" id={x.id} /> <span className="muted">{x.founded}–{x.ended ?? "today"}</span></li>)}</ul>
       </Section>
     </div>
   );
@@ -92,22 +111,26 @@ export function ReligionProfile({ r }: { r: Religion }) {
   const children = idx.p.entities.religions.filter((x) => x.parent === r.id);
   return (
     <div className="profile">
-      <EntityHeader kind="religion" id={r.id} name={r.name} notes={r.notes} lore
-        subtitle={<><Chip>{r.kind}</Chip><Chip>{r.structure}</Chip></>} />
+      <EntityHeader kind="religion" id={r.id} name={r.name} notes={r.notes} lore kindLabel={r.kind === "folk" ? "Folk faith" : "Organised faith"}
+        badge={<span className="legend-swatch" style={{ width: 22, height: 22, marginTop: 8, background: rgb(...regionColour("religion", r.id)) }} aria-hidden="true" />}
+        subtitle={<Chip>{r.structure}</Chip>} />
+      <StatGrid>
+        <Stat label="Followed in" icon="home" value={settlements.length} sub="settlements" />
+        <Stat label="State faith of" icon="flag" value={followers.length} sub="countries" />
+      </StatGrid>
       <p className="lead"><RichText text={r.text?.description} /></p>
       <Facts rows={[
         ["Founder", r.founder >= 0 ? <EntityLink kind="figure" id={r.founder} /> : null],
         ["Holy city", r.holy_city >= 0 ? <EntityLink kind="settlement" id={r.holy_city} /> : null],
-        ["Founded", r.founding_event >= 0 ? <EntityLink kind="event" id={r.founding_event} /> : "time immemorial"],
+        ["Founded", r.founding_event >= 0 ? <EntityLink kind="event" id={r.founding_event} /> : "Time immemorial"],
         ["Split from", r.parent >= 0 ? <EntityLink kind="religion" id={r.parent} /> : null],
         ["Offshoots", children.length ? <>{children.map((x, i) => <span key={x.id}>{i ? ", " : ""}<EntityLink kind="religion" id={x.id} /></span>)}</> : null],
-        ["State religion of", followers.length ? <>{followers.map((c, i) => <span key={c.id}>{i ? ", " : ""}<EntityLink kind="country" id={c.id} /></span>)}</> : "none today"],
-        ["Followed in", `${settlements.length} settlements`],
+        ["Countries", followers.length ? <>{followers.map((c, i) => <span key={c.id}>{i ? ", " : ""}<EntityLink kind="country" id={c.id} /></span>)}</> : "None today"],
       ]} />
       <Section title="Deities and principles">
-        <ul>{r.deities.map((d, i) => <li key={i}><b>{d.name}</b> <span className="muted">— {d.domain} ({d.rank})</span></li>)}</ul>
+        <div className="lexicon">{r.deities.map((d, i) => <div key={i}><i>{d.name}</i>{d.domain} · {d.rank}</div>)}</div>
       </Section>
-      <Section title="Events">
+      <Section title="In the chronicles">
         <EventList events={idx.eventsFor("religion", r.id)} />
       </Section>
     </div>
@@ -127,24 +150,26 @@ export function FeatureProfile({ f }: { f: Feature }) {
   }).sort((a, b) => b.population - a.population);
   const tributaries = idx.p.entities.features.filter((x) => x.kind === "river" && x.data.parent === f.id);
   const sacred = idx.p.entities.religions.filter((r) => r.sacred_features.includes(f.id));
+  const measure = f.data.length_km ? ["Length", `${fmtNum(f.data.length_km)} km`] : f.data.peak_m ? ["Highest peak", `${fmtNum(f.data.peak_m)} m`]
+    : f.data.area_km2 ? ["Area", `${fmtPop(f.data.area_km2)} km²`] : null;
   return (
     <div className="profile">
-      <EntityHeader kind="feature" id={f.id} name={f.name} notes={f.notes}
-        subtitle={<Chip>{titleCase(f.kind)}</Chip>} />
+      <EntityHeader kind="feature" id={f.id} name={f.name} notes={f.notes} kindLabel={titleCase(f.kind)} />
+      <StatGrid>
+        {measure && <Stat label={measure[0]} icon={f.kind === "river" ? "wave" : "ruler"} value={measure[1]} />}
+        <Stat label="Settlements" icon="home" value={near.length} sub={f.kind === "river" ? "on its banks" : undefined} />
+      </StatGrid>
       <p className="lead"><RichText text={f.text?.description} /></p>
       <Facts rows={[
-        ["Length", f.data.length_km ? `${fmtNum(f.data.length_km)} km` : null],
-        ["Area", f.data.area_km2 ? `${fmtNum(f.data.area_km2)} km²` : null],
-        ["Highest point", f.data.peak_m ? `${fmtNum(f.data.peak_m)} m` : null],
-        ["Flows into", f.kind === "river" ? (f.data.parent >= 0 ? <EntityLink kind="feature" id={f.data.parent} /> : f.data.outlet_kind) : null],
+        ["Flows into", f.kind === "river" ? (f.data.parent >= 0 ? <EntityLink kind="feature" id={f.data.parent} /> : f.data.outlet_kind === "sea" ? "the sea" : "a lake") : null],
         ["Tributaries", tributaries.length ? <>{tributaries.map((t, i) => <span key={t.id}>{i ? ", " : ""}<EntityLink kind="feature" id={t.id} /></span>)}</> : null],
         ["Named by", f.named_by !== undefined ? <EntityLink kind="culture" id={f.named_by} /> : null],
         ["Sacred to", sacred.length ? <>{sacred.map((r, i) => <span key={r.id}>{i ? ", " : ""}<EntityLink kind="religion" id={r.id} /></span>)}</> : null],
       ]} />
       {near.length > 0 && (
-        <Section title={f.kind === "river" ? "Settlements on its banks" : "Settlements"}>
-          <div className="settlement-list">{near.slice(0, 20).map((s) => (
-            <div key={s.id}><EntityLink kind="settlement" id={s.id} /> <span className="muted">{s.stats.tier}</span></div>
+        <Section title={f.kind === "river" ? "Along its course" : "Settlements"}>
+          <div className="place-grid">{near.slice(0, 20).map((s) => (
+            <div key={s.id}><EntityLink kind="settlement" id={s.id} /><span className="muted">{fmtPop(s.population)}</span></div>
           ))}</div>
         </Section>
       )}

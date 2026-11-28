@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import Icon from "../components/icons";
 import type { Selection } from "../types";
 import { WorldIndex, fmtPop, titleCase } from "../world";
 import { BaseMode, MapRenderer, Overlays, View } from "./render";
@@ -17,25 +18,27 @@ interface Props {
 
 interface Hover { x: number; y: number; cell: number; settlement: number }
 
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 export default function MapView({ idx, mode, overlays, year, selection, onSelect, focus, relationTint, highlightRoute }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderer = useMemo(() => new MapRenderer(idx), [idx]);
   const view = useRef<View>({ scale: 0.2, tx: 0, ty: 0 });
-  const size = useRef({ w: 800, h: 600, dpr: 1 });
+  const size = useRef({ w: 0, h: 0, dpr: 1 });
   const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean } | null>(null);
   const frame = useRef(0);
-  const [hover, setHover] = useState<Hover | null>(null);
   const anim = useRef(0);
+  const [hover, setHover] = useState<Hover | null>(null);
 
-  const state = useRef({ mode, overlays, year, selection, hover: -1, relationTint, highlightRoute });
-  state.current = { mode, overlays, year, selection, hover: hover?.cell ?? -1, relationTint, highlightRoute };
+  const state = useRef({ mode, overlays, year, selection, hover, relationTint, highlightRoute });
+  state.current = { mode, overlays, year, selection, hover, relationTint, highlightRoute };
 
   const draw = () => {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const ctx = canvasRef.current?.getContext("2d");
-      if (!ctx) return;
+      if (!ctx || !size.current.w) return;
       const st = state.current;
       const sel = st.selection;
       renderer.draw(ctx, size.current.w, size.current.h, size.current.dpr, view.current, {
@@ -43,16 +46,37 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
         selectedCountry: sel.kind === "country" ? sel.id : -1,
         selectedSettlement: sel.kind === "settlement" ? sel.id : -1,
         selectedFeature: sel.kind === "feature" ? sel.id : -1,
-        highlightRoute: st.highlightRoute, hoverCell: st.hover, relationTint: st.relationTint,
+        highlightRoute: st.highlightRoute, hoverCell: st.hover?.cell ?? -1,
+        hoverSettlement: st.hover?.settlement ?? -1, relationTint: st.relationTint,
       });
     });
   };
 
+  const minScale = () => Math.min(size.current.w / idx.p.map.width, size.current.h / idx.p.map.height);
+
   const fit = () => {
     const { w, h } = size.current;
     const m = idx.p.map;
-    const scale = Math.min(w / m.width, h / m.height) * 0.98;
+    const scale = minScale() * 1.02;
     view.current = { scale, tx: (w - m.width * scale) / 2, ty: (h - m.height * scale) / 2 };
+  };
+
+  const clampView = () => {
+    const v = view.current;
+    const m = idx.p.map;
+    const { w, h } = size.current;
+    const mw = m.width * v.scale, mh = m.height * v.scale;
+    v.tx = mw < w ? (w - mw) / 2 : Math.min(w * 0.3, Math.max(w * 0.7 - mw, v.tx));
+    v.ty = mh < h ? (h - mh) / 2 : Math.min(h * 0.3, Math.max(h * 0.7 - mh, v.ty));
+  };
+
+  const zoomAt = (sx: number, sy: number, factor: number) => {
+    const v = view.current;
+    const scale = Math.max(minScale() * 0.9, Math.min(minScale() * 40, v.scale * factor));
+    const wx = (sx - v.tx) / v.scale, wy = (sy - v.ty) / v.scale;
+    view.current = { scale, tx: sx - wx * scale, ty: sy - wy * scale };
+    clampView();
+    draw();
   };
 
   useEffect(() => {
@@ -60,7 +84,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     const ro = new ResizeObserver(() => {
       const rect = el.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      const first = size.current.w === 800 && size.current.h === 600;
+      const first = size.current.w === 0;
       size.current = { w: rect.width, h: rect.height, dpr };
       const c = canvasRef.current!;
       c.width = Math.round(rect.width * dpr);
@@ -68,30 +92,31 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
       c.style.width = `${rect.width}px`;
       c.style.height = `${rect.height}px`;
       if (first) fit();
+      else clampView();
       draw();
     });
     ro.observe(el);
+    document.fonts?.ready.then(() => draw());
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderer]);
-
-  useEffect(() => {
-    fit();
-    draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderer]);
 
   useEffect(draw); // redraw on any prop/state change
 
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || !size.current.w) return;
     const { w, h } = size.current;
     const start = { ...view.current };
-    const minScale = Math.min(w / idx.p.map.width, h / idx.p.map.height);
-    const targetScale = focus.zoom ? Math.max(start.scale, minScale * focus.zoom) : start.scale;
+    const targetScale = focus.zoom ? Math.max(start.scale, minScale() * focus.zoom) : start.scale;
     const target = { scale: targetScale, tx: w / 2 - focus.x * targetScale, ty: h / 2 - focus.y * targetScale };
-    const t0 = performance.now();
     cancelAnimationFrame(anim.current);
+    if (reducedMotion()) {
+      view.current = target;
+      clampView();
+      draw();
+      return;
+    }
+    const t0 = performance.now();
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / 450);
       const e = 1 - Math.pow(1 - k, 3);
@@ -100,6 +125,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
         tx: start.tx + (target.tx - start.tx) * e,
         ty: start.ty + (target.ty - start.ty) * e,
       };
+      if (k === 1) clampView();
       draw();
       if (k < 1) anim.current = requestAnimationFrame(step);
     };
@@ -114,7 +140,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
 
   const settlementNear = (sx: number, sy: number): number => {
     const v = view.current;
-    let best = -1, bd = 9 * 9;
+    let best = -1, bd = 10 * 10;
     for (const s of idx.p.entities.settlements) {
       const owner = idx.ownerAt(s, year);
       if (owner === -2 || owner === -3) continue;
@@ -128,46 +154,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     return best;
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect();
-    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    const v = view.current;
-    const minScale = Math.min(size.current.w / idx.p.map.width, size.current.h / idx.p.map.height) * 0.6;
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    const scale = Math.max(minScale, Math.min(minScale * 40, v.scale * factor));
-    const [wx, wy] = toWorld(sx, sy);
-    view.current = { scale, tx: sx - wx * scale, ty: sy - wy * scale };
-    draw();
-  };
-
-  const onMouseDown = (e: React.MouseEvent) => {
-    drag.current = { x: e.clientX, y: e.clientY, tx: view.current.tx, ty: view.current.ty, moved: false };
-  };
-
-  const onMouseMove = (e: React.MouseEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect();
-    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    if (drag.current) {
-      const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) drag.current.moved = true;
-      if (drag.current.moved) {
-        view.current = { ...view.current, tx: drag.current.tx + dx, ty: drag.current.ty + dy };
-        setHover(null);
-        draw();
-        return;
-      }
-    }
-    const [wx, wy] = toWorld(sx, sy);
-    const cell = wx >= 0 && wy >= 0 && wx <= idx.p.map.width && wy <= idx.p.map.height ? renderer.cellAt(wx, wy) : -1;
-    setHover({ x: sx, y: sy, cell, settlement: settlementNear(sx, sy) });
-  };
-
-  const onMouseUp = (e: React.MouseEvent) => {
-    const d = drag.current;
-    drag.current = null;
-    if (d?.moved) return;
-    const rect = canvasRef.current!.getBoundingClientRect();
-    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  const selectAt = (sx: number, sy: number) => {
     const sid = settlementNear(sx, sy);
     if (sid >= 0) return onSelect({ kind: "settlement", id: sid });
     const [wx, wy] = toWorld(sx, sy);
@@ -183,8 +170,75 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     if (m.landmass[cell] >= 0) return onSelect({ kind: "feature", id: m.landmass[cell] });
   };
 
+  const onWheel = (e: React.WheelEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    drag.current = { x: e.clientX, y: e.clientY, tx: view.current.tx, ty: view.current.ty, moved: false };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    if (drag.current) {
+      const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) drag.current.moved = true;
+      if (drag.current.moved) {
+        view.current = { ...view.current, tx: drag.current.tx + dx, ty: drag.current.ty + dy };
+        clampView();
+        if (hover) setHover(null);
+        draw();
+        return;
+      }
+    }
+    const [wx, wy] = toWorld(sx, sy);
+    const inside = wx >= 0 && wy >= 0 && wx <= idx.p.map.width && wy <= idx.p.map.height;
+    const cell = inside ? renderer.cellAt(wx, wy) : -1;
+    const settlement = settlementNear(sx, sy);
+    if (!hover || hover.cell !== cell || hover.settlement !== settlement || Math.abs(hover.x - sx) + Math.abs(hover.y - sy) > 2) {
+      setHover({ x: sx, y: sy, cell, settlement });
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.moved) return;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    selectAt(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = 80;
+    const v = view.current;
+    const { w, h } = size.current;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      view.current = { ...v, tx: v.tx + moves[e.key][0], ty: v.ty + moves[e.key][1] };
+      clampView();
+      draw();
+    } else if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      zoomAt(w / 2, h / 2, 1.35);
+    } else if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      zoomAt(w / 2, h / 2, 1 / 1.35);
+    } else if (e.key === "0") {
+      e.preventDefault();
+      fit();
+      draw();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      selectAt(w / 2, h / 2);
+    }
+  };
+
   const tooltip = useMemo(() => {
-    if (!hover || hover.cell < 0) return null;
+    if (!hover || hover.cell < 0 || drag.current) return null;
     const m = idx.p.map;
     const c = hover.cell;
     if (hover.settlement >= 0) {
@@ -193,8 +247,9 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
       return (
         <>
           <b>{s.name}</b>
-          <span>{titleCase(s.stats?.tier || "")} · {fmtPop(s.population)}</span>
-          <span>{owner >= 0 ? idx.name("country", owner) : "Independent"}</span>
+          <span className="tip-row">{titleCase(s.stats?.tier || "")} · {fmtPop(s.population)} people</span>
+          <span className="tip-row">{owner >= 0 ? idx.name("country", owner) : "Independent"}{s.stats?.capital_of === owner && owner >= 0 ? " · capital" : ""}</span>
+          <span className="tip-hint">Click to open</span>
         </>
       );
     }
@@ -202,44 +257,44 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     const biome = idx.p.biomes[m.biome[c]];
     const feature = m.water[c] !== 0 ? m.waterFeature[c] : -1;
     const res = m.resources[String(c)];
+    const owner = territory[c];
     return (
       <>
-        <b>{feature >= 0 ? idx.name("feature", feature) : territory[c] >= 0 ? idx.name("country", territory[c]) : biome.name}</b>
-        <span>{biome.name}{m.water[c] === 0 ? ` · ${Math.round(m.elevation[c])} m` : ""}</span>
-        {m.water[c] === 0 && <span>{m.temperature[c].toFixed(0)} °C · {m.precipitation[c]} mm/yr</span>}
-        {res && <span>{res.map((r) => idx.p.resourceTypes[r]?.label || r).join(", ")}</span>}
+        <b>{feature >= 0 ? idx.name("feature", feature) : owner >= 0 ? idx.name("country", owner) : m.landmass[c] >= 0 ? idx.name("feature", m.landmass[c]) : biome.name}</b>
+        <span className="tip-row">{biome.name}{m.water[c] === 0 ? ` · ${Math.round(m.elevation[c]).toLocaleString()} m` : ""}</span>
+        {m.water[c] === 0 && <span className="tip-row">{m.temperature[c].toFixed(0)} °C average · {m.precipitation[c].toLocaleString()} mm rain</span>}
+        {res && <span className="tip-row">{res.map((r) => idx.p.resourceTypes[r]?.label || r).join(", ")}</span>}
+        {m.water[c] === 0 && owner < 0 && <span className="tip-row">Unclaimed land</span>}
       </>
     );
   }, [hover, idx, renderer, year]);
+
+  const tipStyle = hover ? {
+    left: Math.min(hover.x + 16, (size.current.w || 0) - 290),
+    top: Math.min(hover.y + 16, (size.current.h || 0) - 120),
+  } : undefined;
 
   return (
     <div className="map-wrap" ref={wrapRef}>
       <canvas
         ref={canvasRef}
+        tabIndex={0}
+        role="application"
+        aria-label="World map. Arrow keys pan, plus and minus zoom, 0 fits the world, Enter opens the place at the centre."
         onWheel={onWheel}
-        onMouseDown={onMouseDown}
-        onMouseMove={onMouseMove}
-        onMouseUp={onMouseUp}
-        onMouseLeave={() => { drag.current = null; setHover(null); }}
-        style={{ cursor: hover?.settlement !== undefined && hover.settlement >= 0 ? "pointer" : "grab" }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => { drag.current = null; setHover(null); }}
+        onKeyDown={onKeyDown}
+        style={{ cursor: drag.current?.moved ? "grabbing" : hover?.settlement !== undefined && hover.settlement >= 0 ? "pointer" : "grab" }}
       />
-      {tooltip && hover && (
-        <div className="map-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }}>{tooltip}</div>
-      )}
-      <div className="map-controls">
-        <button title="Zoom in" onClick={() => { zoomBy(1.4); }}>+</button>
-        <button title="Zoom out" onClick={() => { zoomBy(1 / 1.4); }}>−</button>
-        <button title="Fit world" onClick={() => { fit(); draw(); }}>⤢</button>
+      {tooltip && hover && <div className="map-tooltip floating" style={tipStyle}>{tooltip}</div>}
+      <div className="map-controls floating">
+        <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1.4)}><Icon name="plus" /></button>
+        <button aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.4)}><Icon name="minus" /></button>
+        <button aria-label="Fit the whole world" title="Fit world (0)" onClick={() => { fit(); draw(); }}><Icon name="expand" /></button>
       </div>
     </div>
   );
-
-  function zoomBy(f: number) {
-    const { w, h } = size.current;
-    const v = view.current;
-    const [wx, wy] = toWorld(w / 2, h / 2);
-    const scale = v.scale * f;
-    view.current = { scale, tx: w / 2 - wx * scale, ty: h / 2 - wy * scale };
-    draw();
-  }
 }

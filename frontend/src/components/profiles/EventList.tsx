@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { WorldEvent } from "../../types";
-import { RichText, useNav } from "../common";
+import { useNav } from "../common";
+import { LANES, LANE_OF } from "../Timeline";
 
 export const EVENT_ICONS: Record<string, string> = {
   war: "⚔", battle: "✕", treaty: "✍", polity_founded: "♜", colony_founded: "♜", settlement_founded: "⌂",
@@ -12,27 +13,34 @@ export const EVENT_ICONS: Record<string, string> = {
   polity_collapse: "☠", submission: "↓",
 };
 
-export function EventList({ events, minImportance = 1, limit = 40 }: { events: WorldEvent[]; minImportance?: number; limit?: number }) {
+export function eventColour(type: string): string {
+  return LANES[LANE_OF[type] ?? 2].colour;
+}
+
+export function EventList({ events, minImportance = 1, limit = 30 }: { events: WorldEvent[]; minImportance?: number; limit?: number }) {
   const { idx, select } = useNav();
   const [all, setAll] = useState(false);
-  const shown = events.filter((e) => all || e.importance >= minImportance).sort((a, b) => a.year - b.year || a.id - b.id);
-  const visible = all ? shown : shown.slice(-limit);
+  const sorted = [...events].sort((a, b) => a.year - b.year || a.id - b.id);
+  const filtered = all ? sorted : sorted.filter((e) => e.importance >= minImportance);
+  const visible = all ? filtered : filtered.slice(-limit);
+  if (!events.length) return <p className="muted small">Nothing recorded.</p>;
   return (
     <div className="event-list">
       {visible.map((e) => (
-        <div key={e.id} className={`event-row imp-${e.importance}`} onClick={() => select({ kind: "event", id: e.id })}>
+        <button key={e.id} type="button" className={`event-row imp-${e.importance}`} onClick={() => select({ kind: "event", id: e.id })}>
           <span className="event-year">{e.year > 0 ? e.year : "—"}</span>
-          <span className="event-icon">{EVENT_ICONS[e.type] || "•"}</span>
-          <span className="event-title">{idx.plain(e.name || e.title)}</span>
-        </div>
+          <span className="event-dot" style={{ background: eventColour(e.type) }} aria-hidden="true">
+            <span style={{ fontSize: 11, lineHeight: 1 }}>{EVENT_ICONS[e.type] || "•"}</span>
+          </span>
+          <span className="event-title">{(() => { const t = idx.plain(e.name || e.title); return t.charAt(0).toUpperCase() + t.slice(1); })()}</span>
+        </button>
       ))}
       {events.length > visible.length && (
-        <button className="link-button" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${events.length} events`}</button>
+        <button className="text-btn" style={{ marginTop: 6 }} onClick={() => setAll(true)}>Show all {events.length} events</button>
+      )}
+      {all && events.length > limit && (
+        <button className="text-btn" style={{ marginTop: 6 }} onClick={() => setAll(false)}>Show fewer</button>
       )}
     </div>
   );
-}
-
-export function EventSummary({ e }: { e: WorldEvent }) {
-  return <RichText text={e.summary} />;
 }

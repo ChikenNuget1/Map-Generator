@@ -1,4 +1,5 @@
-import { createContext, ReactNode, useContext } from "react";
+import { createContext, ReactNode, useContext, useId, useState } from "react";
+import Icon from "./icons";
 import type { Flag as FlagSpec, Kind, Selection } from "../types";
 import { TOKEN_RE, WorldIndex } from "../world";
 
@@ -9,6 +10,7 @@ export interface Nav {
   worldId: string;
   llm: boolean;
   refresh: () => void;
+  focusOn: (s: Selection) => void;
 }
 export const NavContext = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavContext)!;
@@ -24,9 +26,9 @@ export function EntityLink({ kind, id, form, children }: { kind: string; id: num
   }
   const label = children ?? idx.name(kind, id, form);
   return (
-    <a className={`link link-${kind}`} onClick={(e) => { e.stopPropagation(); select(target); }}>
+    <button type="button" className={`link link-${kind}`} onClick={(e) => { e.stopPropagation(); select(target); }}>
       {label}
-    </a>
+    </button>
   );
 }
 
@@ -64,37 +66,107 @@ export function RichInline({ text, plain }: { text: string; plain?: boolean }) {
 export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="section">
-      <h3>{title}{right && <span className="section-right">{right}</span>}</h3>
+      <div className="section-head"><h3>{title}</h3>{right}</div>
       {children}
     </section>
   );
 }
 
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  const shown = rows.filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false);
+  if (!shown.length) return null;
   return (
     <dl className="facts">
-      {rows.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-      ))}
+      {shown.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
     </dl>
   );
 }
 
-export function Chip({ children, colour, title }: { children: ReactNode; colour?: string; title?: string }) {
-  return <span className="chip" title={title} style={colour ? { background: colour, color: "#fff" } : undefined}>{children}</span>;
+export function Chip({ children, colour, title, outline }: { children: ReactNode; colour?: string; title?: string; outline?: boolean }) {
+  return (
+    <span className={`chip ${colour ? "chip-solid" : ""} ${outline ? "chip-outline" : ""}`} title={title}
+      style={colour ? { background: colour } : undefined}>{children}</span>
+  );
 }
 
-export function Sparkline({ points, width = 260, height = 48 }: { points: [number, number][]; width?: number; height?: number }) {
+export function Stat({ label, icon, value, sub }: { label: string; icon?: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="stat">
+      <div className="stat-label">{icon && <Icon name={icon} size={14} />}{label}</div>
+      <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
+export function StatGrid({ children }: { children: ReactNode }) {
+  return <div className="stat-grid">{children}</div>;
+}
+
+/** Accessible tabs (arrow keys move between tabs). */
+export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; content: () => ReactNode; hidden?: boolean }[]; initial?: string }) {
+  const visible = tabs.filter((t) => !t.hidden);
+  const [active, setActive] = useState(initial && visible.some((t) => t.id === initial) ? initial : visible[0]?.id);
+  const base = useId();
+  const current = visible.find((t) => t.id === active) ?? visible[0];
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = visible[(i + (e.key === "ArrowRight" ? 1 : visible.length - 1)) % visible.length];
+    setActive(next.id);
+    document.getElementById(`${base}-tab-${next.id}`)?.focus();
+  };
+  return (
+    <>
+      <div className="tabs" role="tablist">
+        {visible.map((t, i) => (
+          <button key={t.id} id={`${base}-tab-${t.id}`} role="tab" aria-selected={t.id === current?.id}
+            aria-controls={`${base}-panel`} tabIndex={t.id === current?.id ? 0 : -1}
+            onClick={() => setActive(t.id)} onKeyDown={(e) => onKey(e, i)}>{t.label}</button>
+        ))}
+      </div>
+      <div className="tab-panel" role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${current?.id}`}>
+        {current?.content()}
+      </div>
+    </>
+  );
+}
+
+export function ShareList({ rows }: { rows: { label: ReactNode; share: number; colour?: string }[] }) {
+  return (
+    <div className="share-list">
+      {rows.map((r, i) => (
+        <div className="share-row" key={i}>
+          <div style={{ minWidth: 0 }}>{r.label}</div>
+          <div className="share-bar" aria-hidden="true"><span style={{ width: `${Math.max(2, r.share * 100)}%`, background: r.colour }} /></div>
+          <div className="pct">{Math.round(r.share * 100)}%</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Callout({ severity = 1, icon = "alert", children }: { severity?: number; icon?: string; children: ReactNode }) {
+  return (
+    <div className={`callout sev-${severity}`}>
+      <Icon name={icon} size={16} />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function Sparkline({ points, height = 70, label }: { points: [number, number][]; height?: number; label?: string }) {
   if (points.length < 2) return null;
+  const width = 400;
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys, 1);
   const sx = (x: number) => ((x - x0) / Math.max(1, x1 - x0)) * (width - 4) + 2;
-  const sy = (y: number) => height - 2 - (y / y1) * (height - 6);
+  const sy = (y: number) => height - 2 - (y / y1) * (height - 8);
   const d = points.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ");
   return (
-    <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <path d={`${d} L${sx(x1)},${height - 2} L${sx(x0)},${height - 2} Z`} fill="rgba(140,59,46,0.12)" />
-      <path d={d} fill="none" stroke="#8c3b2e" strokeWidth={1.5} />
+    <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "Population over time"} preserveAspectRatio="none">
+      <path d={`${d} L${sx(x1)},${height - 2} L${sx(x0)},${height - 2} Z`} fill="var(--accent-soft)" />
+      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -146,7 +218,7 @@ export function Flag({ flag, size = 60 }: { flag?: FlagSpec; size?: number }) {
   const emblem = EMBLEMS[flag.emblem];
   const ec = flag.emblem_colour || (b.toLowerCase() === "#f4f1e8" ? "#e8b923" : "#f4f1e8");
   return (
-    <svg className="flag" width={size} height={(size * 2) / 3} viewBox={`0 0 ${w} ${h}`}>
+    <svg className="flag" width={size} height={(size * 2) / 3} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
       {body}
       {emblem && <g transform="translate(0,10)">{emblem(ec)}</g>}
       <rect width={w} height={h} fill="none" stroke="rgba(0,0,0,0.25)" />
