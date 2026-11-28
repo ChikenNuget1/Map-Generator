@@ -13,6 +13,8 @@ import { CultureProfile, DynastyProfile, FeatureProfile, FigureProfile, Religion
 import { FactionProfile, ProvinceProfile } from "./profiles/PoliticsProfiles";
 import SettlementProfile from "./profiles/SettlementProfile";
 import WorldOverview from "./profiles/WorldOverview";
+import EconomyView, { EconomyFocus } from "./economy/EconomyView";
+import WildlifeView, { WildlifeFocus } from "./wildlife/WildlifeView";
 import Timeline from "./Timeline";
 
 const MODES: [BaseMode, string, string][] = [
@@ -43,6 +45,9 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   const [layersOpen, setLayersOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [view, setView] = useState<"map" | "economy" | "wildlife">("map");
+  const [wl, setWl] = useState<WildlifeFocus>({ book: null, species: null });
+  const [econ, setEcon] = useState<EconomyFocus>({ tab: "overview", country: null, good: null });
   const searchRef = useRef<HTMLInputElement>(null);
   const inspectorRef = useRef<HTMLDivElement>(null);
 
@@ -79,6 +84,11 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   }, [idx]);
 
   const select = useCallback((s: Selection) => {
+    if (s.kind === "species") {        // species live in the Wildlife tab, not the details panel
+      setView("wildlife");
+      setWl({ book: null, species: s.id });
+      return;
+    }
     setSelection((cur) => {
       if (cur.kind !== s.kind || cur.id !== s.id) setHistory((h) => [...h.slice(-50), cur]);
       return s;
@@ -111,6 +121,8 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
       else if (e.key === "?") setHelpOpen(true);
       else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); back(); }
       else if (e.key === "l" || e.key === "L") setLayersOpen((o) => !o);
+      else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "economy" ? "map" : "economy"));
+      else if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "wildlife" ? "map" : "wildlife"));
       else if (e.key >= "1" && e.key <= "7" && !e.altKey && !e.ctrlKey && !e.metaKey) setMode(MODES[Number(e.key) - 1][0]);
     };
     window.addEventListener("keydown", onKey);
@@ -144,8 +156,12 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   const presentYear = payload?.presentYear ?? 1;
   const setYear = useCallback((y: number) => setYearState(Math.max(1, Math.min(presentYear, Math.round(y)))), [presentYear]);
   const refresh = useCallback(() => load(true), [load]);
-  const nav = useMemo(() => (idx ? { idx, select, focusOn, worldId, llm: meta.llm.available, refresh, setYear } : null),
-    [idx, select, focusOn, worldId, meta.llm.available, refresh, setYear]);
+  const openEconomy = useCallback((country?: number) => {
+    setView("economy");
+    setEcon(country !== undefined ? { tab: "countries", country, good: null } : { tab: "overview", country: null, good: null });
+  }, []);
+  const nav = useMemo(() => (idx ? { idx, select, focusOn, worldId, llm: meta.llm.available, refresh, setYear, openEconomy } : null),
+    [idx, select, focusOn, worldId, meta.llm.available, refresh, setYear, openEconomy]);
 
   if (error) return <div className="center-message"><span className="error">{error}</span><button className="btn" onClick={onExit}>Back to worlds</button></div>;
   if (!payload || !idx || !nav) return <div className="center-message"><Icon name="globe" size={40} className="globe-spin" />Opening the atlas…</div>;
@@ -160,6 +176,17 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
           <div className="brand">
             <button className="world-title" onClick={() => select({ kind: "world", id: 0 })} title="World overview">{payload.name}</button>
             <span className="chip pill">{payload.setting.label} · {payload.presentYear} {payload.calendar}</span>
+          </div>
+          <div className="segmented view-switch" role="tablist" aria-label="View">
+            <button role="tab" aria-selected={view === "map"} aria-pressed={view === "map"} onClick={() => setView("map")} title="Atlas map">
+              <Icon name="map" size={15} />Atlas
+            </button>
+            <button role="tab" aria-selected={view === "economy"} aria-pressed={view === "economy"} onClick={() => setView("economy")} title="Economy (E)">
+              <Icon name="coins" size={15} />Economy
+            </button>
+            <button role="tab" aria-selected={view === "wildlife"} aria-pressed={view === "wildlife"} onClick={() => setView("wildlife")} title="Wildlife (W)">
+              <Icon name="paw" size={15} />Wildlife
+            </button>
           </div>
           <div className="spacer" />
           <Search inputRef={searchRef} />
@@ -176,7 +203,17 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
         </header>
 
         <div className={`workspace ${inspectorOpen ? "" : "inspector-closed"}`}>
-          <main className="stage">
+          {view === "economy" && (
+            <main className="stage">
+              <EconomyView focus={econ} setFocus={setEcon} />
+            </main>
+          )}
+          {view === "wildlife" && (
+            <main className="stage">
+              <WildlifeView focus={wl} setFocus={setWl} theme={theme} />
+            </main>
+          )}
+          <main className="stage" hidden={view !== "map"}>
             <div className="map-area">
               <MapView idx={idx} mode={mode} overlays={overlays} year={year} selection={selection} onSelect={select}
                 focus={focus} relationTint={relationTint} highlightRoute={-1} />
@@ -320,6 +357,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           <span className="kbd">/</span><span>Search places, people and events</span>
           <span className="kbd">1</span><span>…<span className="kbd">7</span> switch map type</span>
           <span className="kbd">L</span><span>Open or close the layers panel</span>
+          <span className="kbd">E</span><span>Switch between the atlas and the economy</span>
+          <span className="kbd">W</span><span>Open the bestiary and botanical atlas</span>
           <span className="kbd">Esc</span><span>Back to the world overview</span>
           <span className="kbd">Alt + ←</span><span>Go back</span>
           <span className="kbd">← ↑ → ↓</span><span>Pan the map (when it has focus)</span>
@@ -350,6 +389,12 @@ function Search({ inputRef }: { inputRef: React.RefObject<HTMLInputElement> }) {
     E.features.forEach((f) => add("feature", f.id, f.name, f.kind.replace("_", " ")));
     (E.provinces || []).forEach((pv) => add("province", pv.id, pv.name, `Province of ${nav.idx.name("country", pv.country)}`));
     (E.factions || []).forEach((fa) => add("faction", fa.id, nav.idx.plain(fa.name), `Faction in ${nav.idx.name("country", fa.country)}`));
+    (nav.idx.p.wildlife?.species || []).forEach((sp) => {
+      add("species", sp.id, sp.name, sp.kingdom === "animal" ? "Bestiary" : "Botanical atlas");
+      if (needle.length > 3 && sp.scientific.toLowerCase().includes(needle) && !sp.name.toLowerCase().includes(needle)) {
+        out.push({ kind: "species", id: sp.id, label: sp.scientific, sub: sp.name });
+      }
+    });
     E.cultures.forEach((c) => add("culture", c.id, c.name, "People"));
     E.religions.forEach((r) => add("religion", r.id, r.name, "Faith"));
     E.figures.forEach((f) => add("figure", f.id, f.name, f.roles.filter((r) => r !== "heir").join(", ") || "Person"));

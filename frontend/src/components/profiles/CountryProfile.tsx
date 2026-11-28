@@ -6,6 +6,7 @@ import Icon from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
 import { FACTION_KIND } from "./PoliticsProfiles";
+import { NationalSymbols } from "../wildlife/WildlifeView";
 
 const ECONOMIC_EVENTS = new Set(["economic_crisis", "golden_age", "discovery", "industrialisation", "trade_pact", "famine"]);
 
@@ -21,7 +22,7 @@ const STANCE_LABEL: Record<string, string> = {
 };
 
 export default function CountryProfile({ c }: { c: Country }) {
-  const { idx, setYear } = useNav();
+  const { idx, setYear, openEconomy } = useNav();
   const st = c.stats;
   const p = idx.p;
   const relations = p.relations.filter((r) => r.a === c.id || r.b === c.id).sort((a, b) => a.score - b.score);
@@ -32,6 +33,8 @@ export default function CountryProfile({ c }: { c: Country }) {
   const capital = c.capitals[c.capitals.length - 1][0];
   const dynasty = idx.figure(ruler[0])?.dynasty ?? -1;
   const res = (g: string) => p.resourceTypes[g]?.label ?? g;
+  // figures are measured in the reference money (the largest economy's); older worlds fall back to local money
+  const money = (p.economy ? idx.country(p.economy.reference)?.currency : c.currency) || "units";
 
   const overview = () => (
     <>
@@ -50,6 +53,7 @@ export default function CountryProfile({ c }: { c: Country }) {
               <>{st.religions.filter(([r]) => r !== st.state_religion).map(([r, sh], i) => <span key={r}>{i ? ", " : ""}<EntityLink kind="religion" id={r} /> ({Math.round(sh * 100)}%)</span>)}</> : null],
             ["Urban share", `${Math.round((st.urban_population / st.population) * 100)}% live in towns and cities`],
             ["Stability", <>{titleCase(st.stability_label)} <span className="muted">({st.stability}/100)</span></>],
+            ["Symbols", idx.p.wildlife?.national[String(c.id)] ? <NationalSymbols cid={c.id} /> : null],
           ]} />
         </Section>
       )}
@@ -137,9 +141,13 @@ export default function CountryProfile({ c }: { c: Country }) {
   const economy = () => st && (
     <>
       <p className="lead"><RichText text={c.text.economy} /></p>
+      {c.text.finance && <p className="prose"><RichText text={c.text.finance} /></p>}
+      {openEconomy && idx.p.economy?.countries[String(c.id)] && (
+        <button className="btn" onClick={() => openEconomy(c.id)}><Icon name="coins" size={16} />Full economy: budget, money, goods and trade</button>
+      )}
       <StatGrid>
-        <Stat label="Output" icon="coins" value={fmtPop(st.gdp)} sub={`${c.currency || "units"} a year`} />
-        <Stat label="Per person" icon="users" value={fmtNum(st.gdp_per_capita)} sub={c.currency || "units"} />
+        <Stat label="Output" icon="coins" value={fmtPop(st.gdp)} sub={`${money} a year`} />
+        <Stat label="Per person" icon="users" value={fmtNum(st.gdp_per_capita)} sub={money} />
       </StatGrid>
       {(st.output_history || []).length > 2 && (
         <Section title="Output over time">

@@ -21,15 +21,15 @@ from .geography import Geography
 from .graph import astar
 from .history import History
 from .model import ref
+from .economy import build_economy
 from .present_phase2 import build_factions, build_provinces, output_histories, road_history
-from .movement import build_costs, weighted_catchments
+from .movement import REACH, build_costs, reach_bonus, reach_costs, weighted_catchments
+from .territory import map_colours, tidy_territory
 from .resources import RESOURCES, Resources
 from .rng import Rng
 from .settings import GOVERNMENTS, TECH, get_setting
 
 INF = float("inf")
-REACH = {"ancient": 9, "medieval": 11, "early_modern": 15, "industrial": 24, "modern": 40, "future": 40,
-         "post_collapse": 8}
 ESSENTIAL = ("timber", "iron", "salt", "stone")
 LUXURY = ("wine", "spices", "silk", "furs", "dyes", "gems", "gold", "silver", "marble")
 LEDGER_FACTORS = {"war": "past_wars", "territorial_loss": "lost_territory", "secession": "separation",
@@ -56,6 +56,7 @@ class Present:
     province_of: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     provinces: list = field(default_factory=list)
     factions: list = field(default_factory=list)
+    economy: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"catchment": self.catchment.astype(int).tolist(), "territory": self.territory.astype(int).tolist(),
@@ -64,7 +65,7 @@ class Present:
                 "sea_lanes": self.sea_lanes, "trade_routes": self.trade_routes,
                 "extra_resources": self.extra_resources, "world": self.world,
                 "province_of": self.province_of.astype(int).tolist(), "provinces": self.provinces,
-                "factions": self.factions}
+                "factions": self.factions, "economy": self.economy}
 
     @classmethod
     def from_json(cls, d: dict) -> "Present":
@@ -73,7 +74,7 @@ class Present:
                    disputes=d["disputes"], tensions=d["tensions"], roads=d["roads"], sea_lanes=d["sea_lanes"],
                    trade_routes=d["trade_routes"], extra_resources=d.get("extra_resources", {}),
                    world=d.get("world", {}), province_of=np.array(d.get("province_of", []), dtype=np.int64),
-                   provinces=d.get("provinces", []), factions=d.get("factions", []))
+                   provinces=d.get("provinces", []), factions=d.get("factions", []), economy=d.get("economy", {}))
 
 
 def _age(year: int | None, born: int) -> int | None:
@@ -98,10 +99,14 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
     alive_ids = {c.id for c in alive_c}
 
     # ------------------------------------------------------------ territory
-    sources = [(s.cell, s.id, 2.4 * math.log10(max(s.population, 100.0) / 400.0 + 1.0)) for s in alive_s]
-    catch, _ = weighted_catchments(costs, n, sources, REACH[era.tech])
+    sources = [(s.cell, s.id, reach_bonus(s.population)) for s in alive_s]
+    catch, _ = weighted_catchments(reach_costs(geo, costs), n, sources, REACH[era.tech])
     catch = np.where(land, catch, -1)
     territory = np.array([owner[int(s)] if s >= 0 and owner[int(s)] in alive_ids else -1 for s in catch])
+    # claim enclosed wilderness, smooth spikes, return cut-off scraps (settlements never change hands here)
+    capitals = {c.id: S[c.capitals[-1][0]].cell for c in alive_c}
+    territory, tidy_report = tidy_territory(mesh.neighbors, land, territory, {s.cell for s in alive_s},
+                                            capitals=capitals, landmass=geo.landmass)
 
     # derived resources from ruins (post-collapse salvage)
     extra: dict[int, list[str]] = {}
@@ -209,6 +214,12 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
             "features": _country_features(geo, cells),
             "density": round(pop / max(1.0, float(mesh.area[cells].sum())), 1),
         }
+
+    # display colours: neighbours on today's map must be told apart at a glance
+    shown = map_colours({cid: C[cid].colour for cid in stats}, land_nb, sea_nb,
+                        {cid: st["area_km2"] for cid, st in stats.items()})
+    for cid, st in stats.items():
+        st["map_colour"] = shown[cid]
 
     # ------------------------------------------------------------ economy
     world_prod: Counter = Counter()
@@ -487,6 +498,8 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
     road_history(roads, hist, setting, rng.child("roads"), T)
     output_histories(hist, stats, setting, T)
     factions = build_factions(hist, stats, rel_list, disputes, provinces, era, T, rng.child("factions"))
+    economy = build_economy(hist, stats, sett_stats, provinces, rel_list, trade_routes, geo, era, setting, T,
+                            rng.child("economy"))
 
     world = {
         "population": round(world_pop), "countries": len(alive_c),
@@ -494,12 +507,13 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
         "era": era.label, "tech": era.tech, "tech_label": tech["label"],
         "vocabulary": {"road": tech["road"], "major_road": tech["major_road"], "navy": tech["navy"]},
         "unclaimed_land_share": round(float(np.mean(territory[land] < 0)), 3) if land.any() else 0.0,
+        "border_tidy": tidy_report,
     }
     return Present(catchment=catch, territory=territory, countries={str(k): v for k, v in stats.items()},
                    settlements=sett_stats, relations=rel_list, disputes=disputes, tensions=tensions, roads=roads,
                    sea_lanes=sea_lanes, trade_routes=trade_routes,
                    extra_resources={str(k): v for k, v in extra.items()}, world=world,
-                   province_of=province_of, provinces=provinces, factions=factions)
+                   province_of=province_of, provinces=provinces, factions=factions, economy=economy)
 
 
 def _country_features(geo: Geography, cells: np.ndarray) -> dict:

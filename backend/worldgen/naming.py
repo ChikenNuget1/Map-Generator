@@ -57,7 +57,7 @@ class Names:
         return self.data.get(kind, {}).get(str(id_), {}).get(field, default)
 
 
-def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None) -> Names:
+def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None) -> Names:
     seed = cfg.stage_seed("naming")
     setting = get_setting(cfg.setting)
     cultures = hist.cultures or cul.cultures
@@ -337,12 +337,13 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
                 name = f"the {tok('settlement', spec['settlement'])} War"
             elif att and dfn:
                 name = f"the {tok('country', att[0], 'adj')}–{tok('country', dfn[0], 'adj')} War"
-        elif ev.type in ("battle", "treaty"):
+        elif ev.type in ("battle", "treaty", "border_settlement"):
             if spec.get("pattern") == "feature":
                 key = ("feature", ev.type, spec["feature"])
                 base = f"of the {tok('feature', spec['feature'])}"
             else:
-                key = ("settlement", ev.type, spec.get("pattern"), spec.get("settlement"))
+                kind = "treaty" if ev.type == "border_settlement" else ev.type   # one sequence of treaties per town
+                key = ("settlement", kind, spec.get("pattern"), spec.get("settlement"))
                 base = f"of {tok('settlement', spec.get('settlement', -1))}"
             ordinal_seen[key] += 1
             k = ordinal_seen[key]
@@ -429,6 +430,17 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             if r.get("name_spec"):
                 L = lang(r["name_spec"]["culture"])
                 out["roads"][str(i)] = {"name": f"the {L.compound([r['name_spec']['concept'], 'way'])} Road"}
+        firm_names: set[str] = set()
+        for f in (pres.economy or {}).get("firms", []):
+            name = _firm_name(f, out, lang, setting.key)
+            if name in firm_names:          # two houses of the same name: tell them apart by their seat
+                name = f"{name} of {tok('settlement', f['hq'])}"
+            firm_names.add(name)
+            out["firms"][str(f["id"])] = {"name": name}
+
+    # ------------------------------------------------------------ wildlife
+    if wl is not None:
+        _species_names(wl, out, lang, hist, seed)
 
     out["calendar"] = {"abbr": hist.calendar, "epoch_event": 0 if hist.events else -1}
     return Names(data=dict(out))
@@ -498,6 +510,38 @@ def _work_title(ev, lang, out, hist) -> str:
         machine = re.sub(r"^(a|an|the) ", "", d.get("subject", "a machine"))
         return f"Invention of the {_title(machine)}"
     return _title(work, first=True)
+
+
+COMPANY_SUFFIX = {
+    "steelworks": "Steelworks", "manufacturing": "Manufacturing Works", "shipbuilding": "Shipyards",
+    "maritime trade": "Shipping Line", "services and finance": "Banking Company", "technology": "Technologies",
+    "forestry": "Timber Company", "fishing": "Fisheries", "herding": "Livestock Company",
+    "grain farming": "Grain Company", "rice cultivation": "Rice Company", "viticulture": "Vineyards",
+    "oil extraction": "Petroleum", "coal mining": "Collieries", "salt works": "Salt Works", "quarrying": "Quarries",
+    "wool and weaving": "Mills", "cotton growing": "Cotton Company", "horse breeding": "Stud Company",
+}
+
+
+def _firm_name(f: dict, out: dict, lang, setting_key: str) -> str:
+    spec = f["name_spec"]
+    kind = f["kind"]
+    if kind == "trading_house":
+        return out["events"].get(str(spec["from_event"]), {}).get("name") or "a trading house"
+    if kind == "guild":
+        return f"the {spec['craft']}' Guild of {tok('settlement', spec['settlement'])}"
+    if kind == "mint":
+        return f"the {'Royal ' if spec['monarchy'] else ''}Mint of {tok('country', spec['country'])}"
+    if kind == "treasury":
+        return f"the {'Royal ' if spec['monarchy'] else ''}Treasury of {tok('country', spec['country'])}"
+    if kind == "central_bank":
+        return f"the {'Bank' if spec['monarchy'] else 'National Bank'} of {tok('country', spec['country'])}"
+    industry = spec.get("industry", "manufacturing")
+    suffix = COMPANY_SUFFIX.get(industry) or (f"{industry.split()[0].title()} Company" if industry.endswith("mining")
+                                              else f"{_title(industry)} Company")
+    if f["id"] % 2 == 0:
+        return f"{tok('settlement', spec['settlement'])} {suffix}"
+    L = lang(spec.get("culture", 0))
+    return f"{L.compound([spec.get('concept', 'great'), 'town'])} {suffix}"
 
 
 def _faction_name(fa: dict, out: dict, modern: bool) -> str:
@@ -578,3 +622,71 @@ def _epithet(f, reign: int | None, rng: Rng) -> str:
     if "general" in roles and d.get("battles_won", 0) >= 3:
         return "the Undefeated" if not d.get("battles_lost") else "the Hammer"
     return ""
+
+
+LATIN_SYL = ["ca", "lo", "ri", "ta", "ne", "mo", "sa", "vi", "pe", "lu", "dra", "phy", "the", "cy", "xe", "ro", "pha", "ste",
+             "mi", "ar", "on", "el", "ul", "bra", "cto", "gla", "nu", "po", "sci", "tri", "cha", "rhy", "my", "zo"]
+GENUS_END = {
+    "mammal": ["us", "ops", "therium", "ictis", "odon"], "bird": ["ornis", "ops", "ula", "ix"],
+    "reptile": ["saurus", "ophis", "ops"], "amphibian": ["triton", "batrachus"], "fish": ["ichthys", "odus", "us"],
+    "insect": ["ptera", "us", "ella"], "arachnid": ["arachne", "ops"], "crustacean": ["caris", "ops"],
+    "mollusc": ["conchus", "ella", "teuthis"], "cnidarian": ["actis", "phyllia"], "worm": ["helmis"],
+    "tree": ["dendron", "us", "ia"], "giant tree": ["dendron"], "shrub": ["thamnus", "ia"], "herb": ["anthus", "ia", "phyllum"],
+    "grass": ["ochloa", "agrostis"], "vine": ["vitis", "ia"], "succulent": ["cactus", "ia"], "fern": ["pteris"],
+    "moss": ["bryum", "lichen"], "fungus": ["myces", "ella"], "alga": ["phycus"], "aquatic": ["nymphaea", "ia"],
+    "dragon": ["draco"], "beast": ["thera"], "serpent": ["ophis"], "spirit": ["lumen"], "hexapod": ["pedes", "ops"],
+    "aerostat": ["aeris"], "radiate": ["aster"], "swimmer": ["nectes"],
+}
+
+
+def _latin_word(word: str) -> str:
+    return "".join(ch for ch in word.lower() if ch.isalpha()) or "ignota"
+
+
+def _species_names(wl, out: dict, lang, hist, seed: int) -> None:
+    """Common names (descriptor, place or person + noun), a two-part scientific name shared by the species
+    of one archetype (one genus), and the names the local peoples give them in their own languages."""
+    used: set[str] = set()
+    genus_of: dict[str, str] = {}
+    for sp in wl.species:
+        spec = sp["name_spec"]
+        r = Rng(derive_seed(seed, "species", sp["id"]))
+        key = spec["genus"]
+        if key not in genus_of:
+            g = Rng(derive_seed(seed, "genus", key))
+            ends = GENUS_END.get(sp["cls"], GENUS_END.get(sp.get("form", ""), ["us"]))
+            genus_of[key] = (g.choice(LATIN_SYL) + g.choice(LATIN_SYL)).capitalize() + g.choice(ends)
+        place = out["features"].get(str(spec.get("place", -1)), {}).get("root") or ""
+        person = spec.get("epithet_person")
+        family = out["figures"].get(str(person), {}).get("family", "") if person is not None and person >= 0 else ""
+        if family:
+            epithet = _latin_word(family) + "i"
+        elif place and r.random() < 0.25:
+            epithet = _latin_word(place) + "ensis"
+        else:
+            epithet = spec.get("epithet", "vulgaris")
+        noun = spec["noun"]
+        options: list[tuple[str, bool]] = []          # (name, starts with a proper noun)
+        if sp["kind"] in ("domestic", "cultivated", "introduced", "feral"):
+            options.append((noun, False))             # the one tame kind in the world needs no qualifier
+        if family and r.random() < 0.5:
+            options.append((f"{family}'s {noun}", True))
+        if place and r.random() < 0.35:
+            options.append((f"{place} {noun}", True))
+        options += [(f"{spec['descriptor']} {noun}", False), (f"{place} {noun}", True) if place else (f"common {noun}", False),
+                    (f"{spec['descriptor']} {place} {noun}", False) if place else (f"great {noun}", False)]
+        options = [(o, pr) for o, pr in options if len(set(o.lower().split())) == len(o.split())] or options
+        name, proper = next(((o, pr) for o, pr in options if o.lower() not in used), (f"{options[0][0]} {len(used)}", options[0][1]))
+        used.add(name.lower())
+        native, seen_words = [], set()
+        for cid in spec.get("cultures", [])[:3]:
+            word = lang(cid).compound([spec.get("mod_concept", "old"), spec.get("concept", "beast")])
+            if word not in seen_words:
+                native.append([cid, word])
+                seen_words.add(word)
+        entry = {"name": name[0].upper() + name[1:], "proper": proper, "scientific": f"{genus_of[key]} {epithet}",
+                 "native": native[:2]}
+        dom = sp.get("domestication")
+        if dom:
+            entry["breeds"] = [f"{out['cultures'].get(str(c), {}).get('adjective', '')} {noun}".strip() for c in dom.get("cultures", [])[:4]]
+        out["species"][str(sp["id"])] = entry

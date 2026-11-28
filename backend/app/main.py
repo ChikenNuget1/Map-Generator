@@ -33,7 +33,7 @@ provider = get_provider()
 _payload_cache: dict[str, bytes] = {}
 _payload_lock = threading.Lock()
 ENTITY_KINDS = {"country", "settlement", "figure", "dynasty", "event", "landmark", "culture", "religion", "feature",
-                "province", "faction"}
+                "province", "faction", "species"}
 
 app = FastAPI(title="Procedural Worldbuilding Engine", version=GENERATOR_VERSION)
 app.add_middleware(GZipMiddleware, minimum_size=2048)

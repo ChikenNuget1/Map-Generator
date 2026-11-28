@@ -23,6 +23,27 @@ def _merge(base: dict, *extra: dict | None) -> dict:
     return base
 
 
+def _economy(pres, N: dict) -> dict | None:
+    E = getattr(pres, "economy", None) or {}
+    if not E:
+        return None
+    firms = [dict({k: v for k, v in f.items() if k != "name_spec"}, name=N.get("firms", {}).get(str(f["id"]), {}).get("name", ""))
+             for f in E.get("firms", [])]
+    return dict(E, firms=firms)
+
+
+def _wildlife(world, N: dict, X: dict, ov) -> dict | None:
+    wl = world.stages.get("wildlife")
+    if wl is None or not wl.species:
+        return None
+    species = []
+    for sp in wl.species:
+        d = {k: v for k, v in sp.items() if k != "name_spec"}
+        species.append(_merge(d, N.get("species", {}).get(str(sp["id"])), {"text": X.get("species", {}).get(str(sp["id"]), {})},
+                              ov("species", sp["id"])))
+    return {"species": species, "national": wl.national}
+
+
 def build_payload(world: World, world_id: str | None = None, overrides: dict | None = None) -> dict:
     cfg = world.config
     geo, res, cul, hist = world.geography, world.resources, world.cultures, world.history
@@ -126,6 +147,8 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
                      "events": events, "landmarks": landmarks, "cultures": cultures, "religions": religions,
                      "features": features, "provinces": provinces, "factions": factions},
         "priceHistory": hist.price_history,
+        "economy": _economy(pres, N),
+        "wildlife": _wildlife(world, N, X, ov),
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

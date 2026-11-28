@@ -11,7 +11,7 @@ export const EVENT_ICONS: Record<string, string> = {
   landmark_built: "⌂", landmark_rebuilt: "⌂", succession_crisis: "♚", capital_moved: "→", industrialisation: "⚙",
   collapse: "☠", landfall: "⊕", successor_state: "♜", alliance_broken: "⚯", beast_incursion: "❂", witch_hunt: "✠",
   polity_collapse: "☠", submission: "↓", culture_emerged: "❦", work: "✎", discovery: "◆", golden_age: "☼",
-  economic_crisis: "↘",
+  economic_crisis: "↘", border_settlement: "⇌",
 };
 
 export function eventColour(type: string): string {

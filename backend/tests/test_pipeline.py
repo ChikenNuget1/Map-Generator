@@ -25,8 +25,9 @@ def test_different_seed_different_world():
 
 def test_downstream_order():
     assert downstream("naming") == ["naming", "narrative"]
-    assert downstream("history") == ["history", "present", "naming", "narrative"]
-    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 7
+    assert downstream("history") == ["history", "present", "wildlife", "naming", "narrative"]
+    assert downstream("wildlife") == ["wildlife", "naming", "narrative"]
+    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 8
 
 
 def test_new_names_keep_structure(world):

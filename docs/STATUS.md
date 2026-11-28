@@ -19,7 +19,7 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Persistence | SQLite stage documents, user overlay (renames, notes), lore cache; partial regeneration of geography, resources, cultures, history, names |
 | AI | Optional Anthropic provider, fact sheets, automatic validation report; app fully usable without it |
 | Atlas UI | Canvas map with 7 modes and 9 layers, pan/zoom/fly-to, hover tooltips, click picking, search, profiles for every entity kind, world overview, timeline with historical border scrubber, rename/notes, regeneration menu, flags rendered from structured specs |
-| Tests | 40 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) |
+| Tests | 73 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) and the economy (accounts that sum to output, world trade that balances, no trade across front lines, market-clearing prices, debts and defaults traced to history, firms rooted in the world) and borders (every pocket explained, interior wilderness claimed, border treaties recorded, neighbours coloured apart) and wildlife (ecosystems on every landmass, ranges within habitat, extinctions traced to existing towns, tame species following peoples, lore links, setting-specific casts) |
 
 ## Phase 2 — depth
 
@@ -34,6 +34,56 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Factions | Royalists, ruling parties, separatists, revanchists, religious minorities, clergy, merchants, war/peace parties, monarchists, reformers, labour movements and guilds, each with a structured agenda and an influence share | Built from the present: minority cultures in provinces → separatists; lost settlements → revanchists; minority faiths → fellowships; trade pacts → merchant leagues; industry → labour; a deposed dynasty → monarchists. Names are unique within each country |
 | Economic history | Crises (debasement, bankruptcy, labour shortage, banking or trade collapse), resource discoveries that make towns boom, golden ages, a world price index for grain, iron, luxuries, precious metals and overall prices, and output history per country | Crises follow war load, plagues, famines and broken pacts; discoveries raise carrying capacity; price shocks come from those events and decay over time |
 | Atlas UI | Provinces layer (borders, labels, click to open), railway and track symbols, province and faction pages, factions and provinces on the country Government tab, output chart and economic history on Economy, culture lineage and sound changes, world family tree, price chart with hover readout and table view, thinkers and makers | Old saved worlds have no phase 2 data; "Regenerate → Replay history" adds it |
+
+## Wildlife
+
+A `wildlife` stage runs after the present (`backend/worldgen/wildlife.py`, archetypes in `wildlife_data.py`).
+The atlas's **Wildlife** tab (top bar, or press <kbd>W</kbd>) opens into a **bestiary** (animals) or a **botanical
+atlas** (plants and fungi), each with search and filters (group, habitat, land, status) and a full page per species.
+
+| Area | What exists | How it is derived |
+|---|---|---|
+| Cast | About 95 animal and 75 plant and fungus archetypes (grazers, predators, birds, reptiles, fish, insects, sea life; trees, shrubs, flowers, grasses, crops, fungi, seaweeds); mythic beasts and plants in high fantasy (rumoured, "Unconfirmed", in low fantasy); native alien life plus introduced Earth species in science fiction; mutated and feral animals after a collapse | Each landmass draws species from the archetypes whose habitats it has, so every large landmass has plants, grazers and predators; a species of the same kind on another landmass is its own species of the same genus. Island forms shrink or grow |
+| Habitat and range | Range map per species (today's range, plus range lost since earlier times), habitats, elevation, countries where found, population estimate | Biome groups, mountains above 1700 m, coasts, rivers and lakes, coastal seas banded by water temperature, climate limits; populations from body-size densities over today's range |
+| Status | Least concern to critically endangered, extinct (with year, cause, town and country), domesticated, cultivated, introduced, feral; trend and numbers through history | Every settlement converts land around it as it grows (more in industrial and modern eras); hunting follows the era and the price of what a species provides; predators are persecuted where people keep herds; settlers' rats doom island birds. A species falling too low goes extinct in that year |
+| Tame species | Livestock, horses, camels, yaks, reindeer, dogs, cats, bees, silkworms; wheat, barley, millet, rice, roots, plantains, dates, olives, vines, cotton, dye plants, spices, mulberry, flax, tea, coffee, cacao, sugar, tobacco | From the peoples' staple foods, traits and the world's resources; the first people to tame or plant each, the peoples who keep it, breeds named after them, and its wild ancestor (often hunted out) |
+| Names | Common names (descriptor, place or describing scholar), two-part scientific names (one genus per kind of creature), the names local peoples give them | Native names use the same words as the local languages' place names, so a town called "Wolfhold" in the local tongue is named after the local wolf |
+| Lore | Sacred to religions (matched to their gods' domains), national animals and plants, towns named after them, the scholar who first described them, beast incursions blamed on monsters, locust swarms before famines, rats blamed for plagues, introductions by settlers, extinctions, legal protection | All references point at real entities and events |
+
+## Borders
+
+Borders are kept contiguous and shaped by the land, at three levels:
+
+| Level | What happens | Where |
+|---|---|---|
+| Terrain | A settlement's reach pays a toll to enter a river (more for big rivers) and to climb (per 500 m), so catchments, and therefore borders, settle on rivers and watersheds. A riverside town still holds both banks | `movement.reach_costs`, used by history catchments and the present territory |
+| History | Every decade, a state's towns are grouped by land contact. On each landmass the group with the capital (or else the largest) is the core; any other group there is a pocket. Pockets are settled by a `border_settlement` event (sold, exchanged, or pressed out of the weaker party) unless the two states are at war; a harbour pocket holds out longer. A final pass before the snapshot uses exactly the present-day territory rule, so the present map needs no unexplained pockets. Overseas colonies keep their own core | `history/borders.py` |
+| Present | Enclosed wilderness (up to 60 cells, no independent town) is claimed by the state around it; narrow wilderness gaps (up to 10 cells) between parts of one state are bridged; cells jutting into a neighbour are smoothed (settlements and their immediate surroundings never move); scraps left without a town rejoin a neighbour, or become unclaimed in the wilderness | `territory.tidy_territory` |
+| Historical maps | The timeline applies the same tidy-up to past years in the browser (towns not yet founded leave their land to their neighbours), in 1–6 ms per year | `frontend/src/map/tidy.ts` |
+| Colours | Today's states get display colours that stay close to their historical hue but differ clearly from every land neighbour (colour difference ΔE ≥ 22 where possible); the band inside each border fades over two cells | `territory.map_colours`, `map/render.ts` |
+
+Measured on five medium worlds (modern, medieval, high fantasy, steampunk, low fantasy): true enclaves went
+from 0–1 to 0 per world, inland exclaves from 0–2 to 0, same-continent coastal pockets from 1–4 to 0–1 (each
+with a reason: an active war, a fortified port, or wide wilderness), enclosed wilderness patches from 0–5 to
+0; the worst colour contrast between neighbours rose from ΔE 6 to 22.
+
+## Economy
+
+The present stage ends with an economy model (`backend/worldgen/economy.py`), shown in the atlas's
+**Economy** tab (top bar, or press <kbd>E</kbd>). All money is measured in the currency of the largest
+economy, the reference currency.
+
+| Area | What exists | How it is derived |
+|---|---|---|
+| Goods | Every raw resource in the world plus era-appropriate manufactures (tools, cloth, arms, ships; machinery, vehicles, electronics, chemicals in later eras; enchanted wares where exotic resources exist) | Raw output splits each country's farming and extraction value across the resources inside its borders; manufactures need inputs the country makes or a partner exports |
+| Prices | A world price for each good against its long-run normal, a local price in every country, a cost-of-living level | Demand comes from each era's spending shares (food, materials, metals, energy, luxuries…) allocated by population, wealth, industry and armies, leaning towards plentiful goods. Demand is elastic, so world prices clear the market; local prices add unmet shortages, unsold gluts and transport for landlocked or isolated states |
+| Trade | Bilateral flows with values and goods, trade balances, partners, the share of output traded; country export/import lists now come from this model | Exporters share their surplus among buyers by distance, relations and established partnerships. War stops trade; hostility makes it four times as costly; before the modern era trade only reaches so far. Unfilled demand becomes a shortage with a stated cause (war, distance or scarcity) |
+| Sectors | Workers and value added in farming and fishing, mining and forestry, crafts and manufacturing, trade and transport, services and administration, and the armed forces | Workforce shares follow the era, urbanisation, resources, ports and industrialisation; value added is scaled so the sectors sum exactly to the country's output |
+| Public finance | Revenue by source (land tax, customs, royalties, income taxes, temple dues), spending by purpose (armed forces, administration, works, court, temples, welfare, interest), balance, debt, interest rate, credit rating | The tax take follows the era and form of government. Debt accumulates from the wars, crises and plagues of the last two centuries, shrinks with golden ages, debasements and revolutions, and is cut by defaults (bankruptcies in history). Interest depends on debt, stability, war and past defaults |
+| Money | Currency regime by era (coinage, gold standard, floating, pegged, digital credit, scrip), exchange rate to the reference currency, inflation, debasements | Exchange rates follow price levels, debasements and debt; inflation follows the era, debasements, deficits, war and shortages |
+| Living standards | Real income index, a labourer's daily wage in local money, Gini index, poverty share | Real income is output per person over the local price level; inequality follows the form of government, industrialisation and resource dependence |
+| Firms and markets | Trading houses founded by merchants in history, craft guilds, companies of industrial economies, each state's mint, treasury or central bank, all with seat, founding and turnover; the world's great markets | Houses come from merchant `work` events and survive if their city still trades; guilds follow the crafts a country makes; companies follow its leading industries; markets rank cities by size, trade routes, harbours and capital status |
+| Text | A public-finance paragraph for every country, and economic pressures (shortages, debt, inflation, deficits, dependency on one supplier, recent defaults) | Generated from the model's numbers with links to the events behind them |
 
 ## Map rendering performance
 
@@ -52,7 +102,8 @@ a raster level takes 60–150 ms to prepare, once, mostly in idle time.
 ## Approximations (deliberate, documented)
 
 * **Historical maps** use present-day settlement catchments with each settlement's owner at the chosen
-  year. Borders of the distant past are therefore approximate; settlements not yet founded leave gaps.
+  year, tidied with the present's rules. Borders of the distant past are therefore approximate; land of
+  towns not yet founded goes to the nearest state a few cells deep, the rest stays unclaimed.
 * **Road history** replays the present-day network: roads appear, are paved and become railways over
   time, but routes that were abandoned before the present are not recorded. Sea lanes are present-day only.
 * **Provinces and factions** describe the present; past provinces are not reconstructed.
@@ -66,6 +117,7 @@ a raster level takes 60–150 ms to prepare, once, mostly in idle time.
 
 ## Not yet built (roadmap)
 
+* An economic history per country beyond output and events (budgets, prices and debts over time).
 * Editing tools with consistency checks (move a border, found a city, change a government), entity
   locking across regeneration, user-authored events.
 * Export (PDF atlas, Markdown wiki, JSON), background generation jobs, WebGL renderer.

@@ -53,6 +53,16 @@ const PATHS: Record<string, ReactNode> = {
   gear: <><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6.5" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
   rocket: <><path d="M12 2c3 2 5 6 5 10l-2 4H9l-2-4c0-4 2-8 5-10Z" /><circle cx="12" cy="10" r="1.8" /><path d="m9 16-2 4 3-1M15 16l2 4-3-1" /></>,
   feather: <><path d="M20 4c-6 0-12 4-13 13l-3 3" /><path d="M7 17c4 0 9-2 12-9" /><path d="M10 14h5" /></>,
+  paw: <><circle cx="7" cy="9" r="1.8" /><circle cx="11" cy="6" r="1.8" /><circle cx="15" cy="6.5" r="1.8" /><circle cx="18" cy="10" r="1.8" /><path d="M8.5 17c0-3 2-5.5 4-5.5s4 2.5 4 5.5c0 2-1.5 2.8-4 2.8s-4-.8-4-2.8Z" /></>,
+  fish: <><path d="M3 12c3-4 7-6 11-6 3 0 5 2 7 6-2 4-4 6-7 6-4 0-8-2-11-6Z" /><path d="M3 12 1 8M3 12l-2 4" /><circle cx="16" cy="11" r="1" /></>,
+  bug: <><ellipse cx="12" cy="14" rx="5" ry="6.5" /><path d="M12 7.5V20M9 5l1.5 2.5M15 5l-1.5 2.5M7 12H3M21 12h-4M7 16l-3 2M17 16l3 2" /></>,
+  snake: <path d="M4 18c2 2 6 2 7-1s-3-4-2-7 5-3 7-1 1 4 3 4 2-3 1-4M19 9l2-1" />,
+  shell: <><path d="M12 20c-5 0-8-3-8-7a8 8 0 0 1 16 0c0 4-3 7-8 7Z" /><path d="M12 20V6M8 19 9 8M16 19l-1-11" /></>,
+  leaf: <><path d="M5 19c0-9 5-14 15-15-1 10-6 15-15 15Z" /><path d="M5 19 13 11" /></>,
+  tree: <><path d="M12 3 6 11h3l-4 6h14l-4-6h3l-6-8Z" /><path d="M12 17v4" /></>,
+  flower: <><circle cx="12" cy="9" r="2.2" /><path d="M12 6.8c0-2 1-3.8 0-3.8s-0 1.8 0 3.8M14.2 9c2 0 3.8 1 3.8 0s-1.8 0-3.8 0M12 11.2c0 2-1 3.8 0 3.8s0-1.8 0-3.8M9.8 9C7.8 9 6 10 6 9s1.8 0 3.8 0" /><path d="M12 15v6M12 18c2-2 4-2 5-2" /></>,
+  mushroom: <><path d="M4 12a8 7 0 0 1 16 0H4Z" /><path d="M10 12v7a2 2 0 0 0 4 0v-7" /></>,
+  flame: <path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 5 1-2 0-5 0-9Z" />,
 };
 
 export type IconName = keyof typeof PATHS;
@@ -70,4 +80,5 @@ export default function Icon({ name, size = 18, label, className }: { name: stri
 export const KIND_ICON: Record<string, string> = {
   country: "flag", settlement: "home", figure: "person", dynasty: "crown", event: "scroll", landmark: "temple",
   culture: "users", religion: "sparkles", feature: "mountain", world: "globe", province: "map", faction: "flag",
+  species: "paw",
 };

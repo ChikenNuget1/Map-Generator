@@ -155,6 +155,8 @@ Present-day derived entities (stage `present`):
 | `Road`, `SeaLane`, `TradeRoute` | cell paths, class, endpoints, goods, countries; roads add built year, builder and a track → road → rail history |
 | `Province` | country, seat, settlements, cells, area, population, cultures, religions, frontier, former state (if it was once another country's heartland), annexing event, term (duchy, march, region…) |
 | `Faction` | country, kind (royalists, separatists, merchants, labour…), agenda (structured goals with refs), influence share, founding event, leader, base of support |
+| Species (stage `wildlife`) | kingdom, class, family group, role, kind (wild, magic, alien, domestic, cultivated, introduced, feral), habitats, landmass, range and today's range (run-length cell lists), status and trend, abundance through history, extinction (year, cause, town, country), size or height, lifespan, behaviour, uses, trade good, domestication (people, year, wild ancestor), sacred to, national symbol of, places named after it, first description, incursions, famines, plagues, introductions |
+| Economy | goods with world prices; per country: sectors (workers, value added), goods (supply, demand, exports, imports, local price), trade, budget (revenue, spending, debt, interest, rating, defaults), currency (regime, rate, debasements), living standards, issues; trade flows; markets; firms (trading houses, guilds, companies, mints/treasuries/central banks) |
 
 ### Consequence types (structured event effects)
 
@@ -162,7 +164,8 @@ Present-day derived entities (stage `present`):
 `polity_created`, `polity_dissolved`, `ruler_changed`, `dynasty_changed`,
 `government_changed`, `capital_changed`, `claim_created`, `claim_dropped`,
 `alliance_formed`, `alliance_broken`, `religion_adopted`, `landmark_built`,
-`landmark_destroyed`, `opinion_change`.
+`landmark_destroyed`, `opinion_change`. Border treaties (`border_settlement` events) record their
+transfers as `settlement_transfer` consequences like any other cession.
 
 ---
 
@@ -173,7 +176,7 @@ stage name (or an explicit override after regeneration), so re-rolling one stage
 does not disturb the random streams of the others.
 
 ```
-geography ──► resources ──► cultures ──► history ──► present ──► naming ──► narrative
+geography ──► resources ──► cultures ──► history ──► present ──► wildlife ──► naming ──► narrative
 ```
 
 | Stage | Reads | Produces |
@@ -183,6 +186,7 @@ geography ──► resources ──► cultures ──► history ──► pre
 | **cultures** | geography, resources | Culture hearths (per continent, on good sites), inspirations assigned per continent with optional blending, traits from hearth environment, architecture, traditions, staples, folk religions with deities drawn from local geography |
 | **history** | all above | Yearly process over the world's history: settlement foundings (expansion from hearths over cost-distance), polity formation, growth, rulers and successions, dynasties, wars (casus belli, alliances, battles, treaties, annexation), claims, rebellions and independence, unions, reforms and revolutions, plagues and famines, organised religions and their spread, landmarks, setting-specific events (Collapse, Landfall, industrialisation) |
 | **present** | history | Final territories (weighted catchments), populations, economy, military, relations with reasons, disputes, tensions, roads, sea lanes, trade routes |
+| **wildlife** | geography, resources, cultures, history, present | Species per landmass from habitat archetypes (mythic, alien or mutated by setting), ranges, fortunes through history (land use from settlement growth, hunting priced by the economy, persecution), extinctions, domestic animals and crops from staples, lore links (sacred, national, place names, scholars, incursions, famines, plagues) |
 | **naming** | all above | Per-culture languages (phonology from inspiration profiles, related languages derived from shared proto-languages, lexicon of concepts) and names for every entity from its name spec |
 | **narrative** | all above | Templated descriptions and event summaries using entity tokens |
 

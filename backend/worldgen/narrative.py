@@ -153,6 +153,7 @@ class _Writer:
             "industrialisation": lambda: f"Industrialisation of {a}", "collapse": lambda: "The Collapse",
             "successor_state": lambda: f"Rise of {a}", "polity_collapse": lambda: f"Fall of {a}", "submission": lambda: f"{s} submits to {b or a}",
             "culture_emerged": lambda: f"Rise of the {tok('culture', ev.data.get('culture', 0))}",
+            "border_settlement": lambda: f"Border treaty between {tok('country', c[0])} and {tok('country', c[-1])}" if len(c) > 1 else "Border treaty",
             "economic_crisis": lambda: f"{CRISIS_LABEL.get(ev.data.get('kind'), 'Economic crisis')} in {a}",
             "discovery": lambda: f"Discovery of {RESOURCES.get(ev.data.get('resource', ''), ('Riches',))[0].lower()} at {s}",
             "golden_age": lambda: f"Golden age of {a}",
@@ -386,6 +387,15 @@ class _Writer:
             return f"{tok('country', c[0])} ceased to exist after losing its last settlement."
         if t == "submission":
             return f"{s} accepted the rule of {tok('country', c[-1])}."
+        if t == "border_settlement":
+            ceded = [x["settlement"] for x in ev.consequences if x["type"] == "settlement_transfer"]
+            giver, taker = (c[0], c[-1]) if len(c) > 1 else (-1, -1)
+            places = listing([tok("settlement", x) for x in ceded]) or s
+            how = {"pressure": f"Pressed by its stronger neighbour, {tok('country', giver)} gave up",
+                   "sale": f"{tok('country', giver)} sold",
+                   "exchange": f"In an exchange of claims, {tok('country', giver)} handed over"}.get(d.get("terms"), f"{tok('country', giver)} ceded")
+            cut = ("an enclave wholly surrounded by" if d.get("enclave") else "land cut off from the rest of its territory and bordering")
+            return f"{how} {places}, {cut} {tok('country', taker)}, to {tok('country', taker)}."
         if t == "culture_emerged":
             new, parent = d.get("culture", 0), d.get("parent", 0)
             n = len(d.get("settlements", []))
@@ -511,8 +521,58 @@ class _Writer:
                            (f" In the past two centuries it has won {count_word(rec.get('won', 0))} war{'s' if rec.get('won', 0) != 1 else ''} "
                             f"and lost {count_word(rec.get('lost', 0))}." if rec else "") +
                            (" It is currently at war." if m["at_war"] else ""))
+        fin = self.finance(c.id)
+        if fin:
+            out["finance"] = fin
         out["history"] = self.country_history(c)
         return out
+
+    def finance(self, cid: int) -> str:
+        """Public finance, money and trade, read straight from the economy model."""
+        E = self.pres.economy or {}
+        ec = E.get("countries", {}).get(str(cid))
+        st = self.pres.countries.get(str(cid))
+        if not ec or not st:
+            return ""
+        b = ec["budget"]
+        gdp = max(1, st["gdp"])
+        rev = sorted(b["revenue"].items(), key=lambda kv: -kv[1])
+        spend = sorted(b["spending"].items(), key=lambda kv: -kv[1])
+        phrase = {"armed forces": "the armed forces", "debt interest": "interest on its debts",
+                  "court and household": "the court", "temples and clergy": "the temples and clergy",
+                  "roads and public works": "roads and public works", "administration": "administration",
+                  "schools, health and welfare": "schools, health and welfare"}
+        out = (f"{tok('country', cid)} raises about {round(b['tax_take'] * 100)}% of its output in revenue, "
+               f"chiefly from {rev[0][0]}" + (f", followed by {rev[1][0]}" if len(rev) > 1 and rev[1][1] > 0.2 * rev[0][1] else "") +
+               f". Most of it goes on {phrase.get(spend[0][0], spend[0][0])}" +
+               (f", then {phrase.get(spend[1][0], spend[1][0])}" if len(spend) > 1 else "") + ". ")
+        bal = b["balance"] / gdp * 100
+        out += (f"The treasury runs a surplus of {bal:.1f}% of output. " if bal > 0.3 else
+                f"The treasury runs a deficit of {-bal:.1f}% of output. " if bal < -0.3 else "The budget roughly balances. ")
+        debt = round(b["debt_ratio"] * 100)
+        cause = f", much of it from {tok('event', b['debt_events'][-1])}" if b["debt_events"] and debt > 60 else ""
+        out += f"Public debt stands at {debt}% of output{cause}; lenders charge {b['interest_rate']}% ({b['rating']}). "
+        if b["defaults"]:
+            out += f"It last defaulted in {tok('event', b['defaults'][-1])}. "
+        cur = ec["currency"]
+        name = self.names.get("countries", cid, "currency") or None
+        ref = E.get("reference", cid)
+        money = f"the {name}" if name else "its currency"
+        if cid == ref:
+            out += f"{money[0].upper() + money[1:]} ({cur['regime']}) is the money other states measure themselves against"
+        elif cur.get("peg") is not None:
+            out += f"{money[0].upper() + money[1:]} is pegged to the money of {tok('country', cur['peg'])}"
+        else:
+            ref_name = self.names.get("countries", ref, "currency")
+            out += (f"{money[0].upper() + money[1:]} ({cur['regime']}) trades at {cur['rate']} to the "
+                    f"{ref_name + ' of ' if ref_name else 'money of '}{tok('country', ref)}")
+        out += f", and prices rise {ec['inflation']}% a year. " if ec["inflation"] >= 0 else f", and prices fall {-ec['inflation']}% a year. "
+        tr = ec["trade"]
+        if tr["exports"] + tr["imports"] > 0:
+            top = tr["partners"][0]["country"] if tr["partners"] else -1
+            out += (f"Trade is worth {round(tr['openness'] * 100)}% of output, with a "
+                    f"{'surplus' if tr['balance'] >= 0 else 'deficit'}" + (f"; its main partner is {tok('country', top)}." if top >= 0 else "."))
+        return out.strip()
 
     def country_history(self, c) -> str:
         h = self.hist
@@ -801,7 +861,7 @@ class _Writer:
 
 
 def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres: Present,
-                       names: Names) -> Narrative:
+                       names: Names, wl=None) -> Narrative:
     w = _Writer(cfg, geo, cul, hist, pres, names)
     data: dict[str, dict] = {"events": {}, "countries": {}, "settlements": {}, "cultures": {}, "religions": {},
                              "figures": {}, "features": {}, "tensions": [], "relations": []}
@@ -823,4 +883,117 @@ def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Hi
     data["relations"] = [w.relation(r) for r in pres.relations]
     data["provinces"] = {str(pv["id"]): {"description": w.province(pv)} for pv in pres.provinces}
     data["factions"] = {str(fa["id"]): {"description": w.faction(fa)} for fa in pres.factions}
+    if wl is not None:
+        data["species"] = {str(sp["id"]): species_text(sp, w) for sp in wl.species}
     return Narrative(data=data)
+
+
+SIZE_WORD = {"tiny": "tiny", "small": "small", "medium": "medium-sized", "large": "large", "huge": "huge"}
+CLASS_WORD = {"mammal": "mammal", "bird": "bird", "reptile": "reptile", "amphibian": "amphibian", "fish": "fish",
+              "insect": "insect", "arachnid": "arachnid", "crustacean": "crustacean", "mollusc": "mollusc",
+              "cnidarian": "reef-building animal", "worm": "worm", "dragon": "dragon", "beast": "beast",
+              "serpent": "serpent", "spirit": "creature", "hexapod": "six-legged animal", "aerostat": "floating animal",
+              "radiate": "radial animal", "swimmer": "swimmer"}
+ROLE_PHRASE = {"apex predator": "It is the top predator of its range", "predator": "It is a hunter",
+               "grazer": "It grazes", "browser": "It browses", "omnivore": "It eats almost anything",
+               "insectivore": "It feeds on small invertebrates", "scavenger": "It lives by scavenging",
+               "filter feeder": "It feeds by straining the water", "pollinator": "It is an important pollinator",
+               "frugivore": "It lives on fruit", "decomposer": "It breaks down dead matter", "parasite": "It is a parasite",
+               "herbivore": "It feeds on plants", "unknown": "What it lives on is disputed"}
+CAUSE = {"hunted": "hunted out for its {use}", "harvested": "cut and gathered until none were left",
+         "habitat": "its last haunts cleared for fields and pasture", "persecuted": "killed off as a danger to herds and people",
+         "collapse": "lost in the upheaval of the Collapse", "introduced": "wiped out by rats and other animals brought by settlers"}
+
+
+def species_text(sp: dict, w) -> dict:
+    """Field-guide prose for a species: what it is and where it lives, then its place in the world's story."""
+    from .wildlife_data import HABITAT_LABEL
+    hist = w.hist
+    name = w.names.get("species", sp["id"]) or "This species"
+    if not (w.names.data.get("species", {}).get(str(sp["id"]), {}).get("proper")):
+        name = name[0].lower() + name[1:]
+    where = listing([HABITAT_LABEL.get(h, h) for h in sp["habitats"][:3]])
+    wild = sp["kind"] not in ("domestic", "cultivated", "introduced")
+    land = f" of {tok('feature', sp['landmass'])}" if sp["landmass"] >= 0 and wild else ""
+    if sp["kingdom"] == "animal":
+        size = SIZE_WORD.get(sp.get("size", {}).get("class", "small"), "")
+        summary = f"The {name} is {article(size)} {size} {CLASS_WORD.get(sp['cls'], sp['cls'])} of {where}{land}."
+        if sp.get("looks"):
+            summary += f" It is known by {listing(sp['looks'][:2])}."
+        role = ROLE_PHRASE.get(sp["role"], "")
+        if role and sp.get("diet"):
+            summary += f" {role}, taking {sp['diet']}."
+        social = sp.get("social")
+        if social and social != "solitary":
+            summary += f" It lives in {social}"
+            summary += f" and is {sp['activity']}." if sp.get("activity") and sp["activity"] != "diurnal" else "."
+        elif social == "solitary":
+            summary += " It lives alone outside the breeding season."
+    else:
+        form = sp.get("form", "plant")
+        summary = f"The {name} is {article(form)} {form} of {where}{land}."
+        bits = []
+        if sp.get("leaf"):
+            bits.append(sp["leaf"][0].upper() + sp["leaf"][1:])
+        fl = sp.get("flowers") or ""
+        if fl and not fl.startswith("none"):
+            bits.append(f"{fl} flowers in {sp.get('season', 'summer')}" if " " not in fl else f"{fl} in {sp.get('season', 'summer')}")
+        elif fl.startswith("none"):
+            bits.append("it bears no flowers" if fl == "none" else fl.replace("none; ", ""))
+        if sp.get("fruit"):
+            bits.append(sp["fruit"])
+        if bits:
+            summary += " " + "; ".join(bits) + "."
+    if sp.get("magic"):
+        summary += f" {sp['magic'][0].upper() + sp['magic'][1:]}."
+    if sp.get("mutation"):
+        summary += f" Since the Collapse many are born {sp['mutation']}."
+
+    lore: list[str] = []
+    dom = sp.get("domestication")
+    if dom:
+        verb = "planted" if sp["kingdom"] != "animal" else "tamed"
+        if dom.get("landfall", -1) >= 0:
+            lore.append(f"It was brought to this world by the colonists at {tok('event', dom['landfall'])}.")
+        else:
+            when = f" around {w.year(dom['year'])}" if dom.get("year") else " before records began"
+            lore.append(f"The {tok('culture', dom['culture'])} first {verb} it{when}.")
+        if sp.get("ancestor") is not None:
+            lore.append(f"It descends from the wild {tok('species', sp['ancestor'])}.")
+    for d in sp.get("descendants", []):
+        lore.append(f"It is the wild ancestor of the domestic {tok('species', d)}.")
+    for sa in sp.get("sacred", []):
+        r = hist.religions[sa["religion"]]
+        domain = r.deities[sa["deity"]]["domain"] if sa["deity"] < len(r.deities) else "sacred things"
+        deities = w.names.get("religions", r.id, "deities") or []
+        dname = deities[sa["deity"]].get("name", "") if sa["deity"] < len(deities) and isinstance(deities[sa["deity"]], dict) else ""
+        lore.append(f"It is sacred to {tok('religion', r.id)}" + (f" as the creature of {dname}, keeper of the {domain}" if dname else "") + ".")
+    if sp.get("national_of"):
+        kind = "animal" if sp["kingdom"] == "animal" else "plant"
+        lore.append(f"It is the national {kind} of {listing([tok('country', c) for c in sp['national_of']])}.")
+    if sp.get("named_places"):
+        towns = sp["named_places"][:4]
+        verb = "takes its name" if len(towns) == 1 else "take their names"
+        lore.append(f"{listing([tok('settlement', t) for t in towns])} {verb} from it.")
+    if sp.get("described"):
+        d = sp["described"]
+        lore.append(f"It was first described by {tok('figure', d['figure'])} in {tok('event', d['event'])}.")
+    for e in sp.get("incursions", [])[:3]:
+        lore.append(f"It was blamed for {tok('event', e)}.")
+    if sp.get("famines"):
+        lore.append(f"Swarms of it went before {listing([tok('event', e) for e in sp['famines'][:3]])}.")
+    if sp.get("plagues"):
+        lore.append(f"Its fleas were blamed for spreading {listing([tok('event', e) for e in sp['plagues'][:2]])}.")
+    for intro in sp.get("introduced", []):
+        lore.append(f"Settlers of {tok('settlement', intro['settlement'])} carried it to {tok('feature', intro['landmass'])} "
+                    f"around {w.year(intro['year'])}.")
+    ex = sp.get("extinct")
+    if ex:
+        cause = CAUSE.get(ex.get("cause"), "for reasons no one recorded").format(use=ex.get("use", "meat"))
+        near = f" near {tok('settlement', ex['settlement'])}" if ex.get("settlement", -1) >= 0 else ""
+        who = (f" under {tok('country', ex['country'])}" if ex.get("country", -1) >= 0
+               and ex.get("cause") in ("hunted", "habitat", "persecuted", "harvested") else "")
+        lore.append(f"It was last seen{near} around {w.year(ex['year'])}, {cause}{who}.")
+    if sp.get("protected_in"):
+        lore.append(f"It is protected by law in {listing([tok('country', c) for c in sp['protected_in']])}.")
+    return {"summary": summary, "lore": " ".join(lore)}

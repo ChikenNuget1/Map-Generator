@@ -28,9 +28,9 @@ from ..culture.cultures import Cultures
 from ..culture.inspirations import get_inspiration
 from ..geography import Geography
 from ..geography.biomes import BIOME_ID, FOREST_BIOMES
-from ..movement import build_costs
+from ..movement import build_costs, reach_costs
 from ..model import Country, Culture, Dynasty, Event, Figure, Landmark, Religion, Settlement, dump, load_list, ref
-from . import phase2
+from . import borders, phase2
 from ..resources import Resources
 from ..rng import Rng
 from ..settings import GOVERNMENTS, get_setting
@@ -133,10 +133,11 @@ class HistoryEngine:
     # ================================================================= setup
     def _build_costs(self) -> None:
         self.costs, self.edge_w, _ = build_costs(self.geo)
+        self.reach = reach_costs(self.geo, self.costs)      # catchments stop at rivers and watersheds
 
     # ============================================================== catchments
     def _propagate(self, heap: list) -> None:
-        dist, catch, costs = self.dist, self.catch, self.costs
+        dist, catch, costs = self.dist, self.catch, self.reach
         while heap:
             d, c = heapq.heappop(heap)
             if d > dist[c]:
@@ -682,6 +683,8 @@ class HistoryEngine:
             self._war_tick(year)
             self._consider_wars(year)
             self._diplomacy(year)
+            if year % 10 == 0:
+                borders.consolidate(self, year)
             self._internal(year)
             self._calamities(year)
             self._religion(year)
@@ -697,6 +700,7 @@ class HistoryEngine:
                 for s in self.settlements:
                     if s.ruined is None:
                         s.pop_history.append([year, round(s.population)])
+        borders.final_consolidation(self, T)
         for s in self.settlements:
             if s.ruined is None and (not s.pop_history or s.pop_history[-1][0] != T):
                 s.pop_history.append([T, round(s.population)])

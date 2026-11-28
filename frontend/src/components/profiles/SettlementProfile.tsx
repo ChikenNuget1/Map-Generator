@@ -37,6 +37,7 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
         ["Faith", <EntityLink kind="religion" id={s.religion} />],
         ["Known for", (st.roles || []).join(", ")],
         ["Industries", (st.industries || []).join(", ")],
+        ["Market", st.market ? st.market.charAt(0).toUpperCase() + st.market.slice(1) : null],
         ["Nearby resources", (st.resources || []).map(res).join(", ")],
       ]} />
       {s.landmarks.length > 0 && (

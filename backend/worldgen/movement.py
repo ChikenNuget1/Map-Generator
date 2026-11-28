@@ -11,6 +11,15 @@ from .geography.biomes import MOVE_COST
 
 INF = float("inf")
 
+# how far (in flat-cell steps) a settlement's control reaches in the present, by technology
+REACH = {"ancient": 9, "medieval": 11, "early_modern": 15, "industrial": 24, "modern": 40, "future": 40,
+         "post_collapse": 8}
+
+
+def reach_bonus(population: float) -> float:
+    """Head start of a settlement's reach: larger places control more of the land around them."""
+    return 2.4 * math.log10(max(population, 100.0) / 400.0 + 1.0)
+
 
 def cell_costs(geo: Geography) -> np.ndarray:
     land = geo.water == 0
@@ -45,6 +54,35 @@ def build_costs(geo: Geography) -> tuple[list[list[tuple[int, float]]], np.ndarr
     else:
         edge_w = np.zeros(0)
     return costs, edge_w, cc
+
+
+def reach_costs(geo: Geography, costs: list[list[tuple[int, float]]]) -> list[list[tuple[int, float]]]:
+    """Costs for a settlement's reach over land: movement costs plus a toll for crossing a river and for
+    climbing. Catchments (and so borders) then tend to stop at rivers and on watersheds, as real borders do.
+
+    Entering a river cell from a bank costs 0.8–2.4 extra steps depending on the river's size; moving along
+    a river or leaving it is free, so a riverside town still holds both banks. Climbing costs 0.9 steps per
+    500 m, so two valleys' reaches meet near the crest between them.
+    """
+    land = geo.water == 0
+    elev = np.maximum(geo.elevation_m, 0.0)
+    river = (geo.river_of >= 0) & land
+    thr = max(1e-9, float(geo.river_threshold))
+    size = np.clip(np.log10(np.maximum(geo.flux, thr) / thr) / 2.0, 0.0, 1.0)
+    toll = np.where(river, 1.4 + 2.6 * size, 0.0)
+    out: list[list[tuple[int, float]]] = []
+    for c, row in enumerate(costs):
+        new = []
+        for nb, w in row:
+            if land[nb]:
+                if river[nb] and not river[c]:
+                    w += toll[nb]
+                climb = elev[nb] - elev[c]
+                if climb > 0:
+                    w += 1.3 * climb / 500.0
+            new.append((nb, w))
+        out.append(new)
+    return out
 
 
 def weighted_catchments(costs, n: int, sources: list[tuple[int, int, float]], reach: float,

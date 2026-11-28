@@ -11,6 +11,8 @@ export interface Nav {
   llm: boolean;
   refresh: () => void;
   focusOn: (s: Selection) => void;
+  /** Switch to the Economy tab, optionally straight to one country's economy. */
+  openEconomy?: (country?: number) => void;
 }
 export const NavContext = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavContext)!;

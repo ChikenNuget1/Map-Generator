@@ -1,7 +1,7 @@
 """Generation pipeline: stage DAG, seeds, persistence documents and regeneration.
 
-    geography → resources → cultures → history → present
-                                          └──→ naming ──→ narrative (also reads present)
+    geography → resources → cultures → history → present → wildlife
+                                          └──→ naming ──→ narrative (also reads present and wildlife)
 
 Each stage has its own seed (derived from the world seed, or overridden after a
 re-roll), so regenerating one stage leaves the random streams of every other stage
@@ -20,6 +20,7 @@ from .naming import Names, generate_names
 from .narrative import Narrative, generate_narrative
 from .present import Present, generate_present
 from .resources import Resources, generate_resources
+from .wildlife import Wildlife, generate_wildlife
 from .rng import derive_seed
 
 DEPENDS = {
@@ -28,16 +29,18 @@ DEPENDS = {
     "cultures": ("geography", "resources"),
     "history": ("geography", "resources", "cultures"),
     "present": ("geography", "resources", "cultures", "history"),
-    "naming": ("geography", "cultures", "history", "present"),
-    "narrative": ("geography", "cultures", "history", "present", "naming"),
+    "wildlife": ("geography", "resources", "cultures", "history", "present"),
+    "naming": ("geography", "cultures", "history", "present", "wildlife"),
+    "narrative": ("geography", "cultures", "history", "present", "wildlife", "naming"),
 }
 CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
-           "present": Present, "naming": Names, "narrative": Narrative}
+           "present": Present, "wildlife": Wildlife, "naming": Names, "narrative": Narrative}
 REGENERABLE = {
     "geography": "New geography (regenerates the whole world)",
     "resources": "Re-roll resources and settlement sites (and everything built on them)",
     "cultures": "Re-roll cultures and religions, then replay history",
     "history": "Replay history on the same land and peoples",
+    "wildlife": "New wildlife: re-roll the animals and plants for the same land and history",
     "naming": "New names only — structure, dates and borders stay identical",
 }
 
@@ -62,10 +65,13 @@ def _run(stage: str, cfg: WorldConfig, st: dict):
         return generate_history(cfg, st["geography"], st["resources"], st["cultures"])
     if stage == "present":
         return generate_present(cfg, st["geography"], st["resources"], st["cultures"], st["history"])
+    if stage == "wildlife":
+        return generate_wildlife(cfg, st["geography"], st["resources"], st["cultures"], st["history"], st["present"])
     if stage == "naming":
-        return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"])
+        return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"))
     if stage == "narrative":
-        return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"])
+        return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"],
+                                  st.get("wildlife"))
     raise ValueError(stage)
 
 

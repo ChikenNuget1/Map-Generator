@@ -79,6 +79,11 @@ export function regionColour(kind: "culture" | "religion", id: number): RGB {
   return paletteColour(kind === "culture" ? id : id + 7);
 }
 
+/** Today's states use their neighbour-aware display colour; vanished states keep their own. */
+function mapColour(c: Country): string {
+  return c.stats?.map_colour || c.colour;
+}
+
 function darken(c: RGB, k: number): RGB {
   return [c[0] * (1 - k), c[1] * (1 - k), c[2] * (1 - k)];
 }
@@ -229,11 +234,25 @@ export class MapRenderer {
   }
 
   // ------------------------------------------------------------ fills
-  private frontier(c: number, territory: Int32Array): boolean {
-    const t = territory[c];
-    const water = this.idx.p.map.water;
-    for (const nb of this.idx.neighbors[c]) if (water[nb] === 0 && territory[nb] !== t) return true;
-    return false;
+  private bandCache: { territory: Int32Array; depth: Uint8Array } | null = null;
+
+  /** Steps from each land cell to the nearest land border (1 = on the border, 0 = farther than 2). */
+  private borderDepth(territory: Int32Array): Uint8Array {
+    if (this.bandCache?.territory === territory) return this.bandCache.depth;
+    const n = this.idx.n, water = this.idx.p.map.water, nbrs = this.idx.neighbors;
+    const depth = new Uint8Array(n);
+    let frontier: number[] = [];
+    for (let c = 0; c < n; c++) {
+      if (water[c] !== 0 || territory[c] < 0) continue;
+      for (const nb of nbrs[c]) if (water[nb] === 0 && territory[nb] !== territory[c]) { depth[c] = 1; frontier.push(c); break; }
+    }
+    const next: number[] = [];
+    for (const u of frontier) for (const v of nbrs[u]) {
+      if (depth[v] === 0 && water[v] === 0 && territory[v] === territory[u]) { depth[v] = 2; next.push(v); }
+    }
+    frontier = next;
+    this.bandCache = { territory, depth };
+    return depth;
   }
 
   private cellColour(c: number, mode: BaseMode, territory: Int32Array, countries: Country[], bands = false): RGB {
@@ -257,9 +276,11 @@ export class MapRenderer {
       case "political": {
         const t = territory[c];
         if (t < 0) return hs(UNCLAIMED, 0.35);
-        const base = hexToRgb(countries[t].colour);
-        // atlas-style band: frontier cells take a deeper shade of the country colour
-        const col = bands && this.frontier(c, territory) ? mix(base, darken(base, 0.3), 0.6) : mix(base, [255, 255, 255], 0.12);
+        const base = hexToRgb(mapColour(countries[t]));
+        // atlas-style band: a deeper shade just inside the border, fading over two cells
+        const d = bands ? this.borderDepth(territory)[c] : 0;
+        const col = d === 1 ? mix(base, darken(base, 0.3), 0.42) : d === 2 ? mix(mix(base, [255, 255, 255], 0.12), darken(base, 0.3), 0.16)
+          : mix(base, [255, 255, 255], 0.12);
         return hs(col, 0.35);
       }
       case "culture":
@@ -897,7 +918,7 @@ export class MapRenderer {
         ctx.lineWidth = 4;
         ctx.strokeStyle = "rgba(255,252,244,0.8)";
         ctx.strokeText(text, x - tw / 2, y);
-        ctx.fillStyle = cid === st.selectedCountry ? "#7a1a10" : rgb(...darken(hexToRgb(c.colour), 0.62));
+        ctx.fillStyle = cid === st.selectedCountry ? "#7a1a10" : rgb(...darken(hexToRgb(mapColour(c)), 0.62));
         ctx.fillText(text, x - tw / 2, y);
         setSpacing("0px");
       }

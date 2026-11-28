@@ -1,6 +1,7 @@
 // Indexes over the payload: lookups, token resolution, historical ownership and
 // geometry helpers shared by the map and the profiles.
 import type { Country, Kind, Settlement, WorldEvent, WorldPayload } from "./types";
+import { tidyTerritory } from "./map/tidy";
 
 export const TOKEN_RE = /\[\[(\w+):(-?\d+)(?:\|(\w+))?\]\]/g;
 
@@ -51,11 +52,13 @@ export class WorldIndex {
   landmark = (id: number) => this.p.entities.landmarks[id];
   province = (id: number) => (this.p.entities.provinces || [])[id];
   faction = (id: number) => (this.p.entities.factions || [])[id];
+  species = (id: number) => this.p.wildlife?.species[id];
 
   entity(kind: string, id: number): any {
     const E = this.p.entities as any;
     const plural: Record<string, string> = { country: "countries", dynasty: "dynasties" };
     if (kind === "province" || kind === "faction") return (E[kind + "s"] || [])[id];
+    if (kind === "species") return this.p.wildlife?.species[id];
     const list = E[plural[kind] ?? kind + "s"];
     return list ? list[id] : undefined;
   }
@@ -110,7 +113,11 @@ export class WorldIndex {
     return owner;
   }
 
-  /** Per-cell owner at a given year (uses present-day catchments as an approximation). */
+  /**
+   * Per-cell owner at a given year. The present comes straight from the backend; past years use
+   * present-day catchments with each town's owner at that year, tidied with the same rules as the
+   * present (see map/tidy.ts) so old borders do not dissolve into enclaves and gaps.
+   */
   territoryAt(year: number): Int32Array {
     const m = this.p.map;
     const out = new Int32Array(this.n).fill(-1);
@@ -118,12 +125,18 @@ export class WorldIndex {
       for (let c = 0; c < this.n; c++) out[c] = m.territory[c];
       return out;
     }
-    const owners = this.p.entities.settlements.map((s) => this.ownerAt(s, year));
+    const S = this.p.entities.settlements;
+    const owners = S.map((s) => this.ownerAt(s, year));
+    const vacant = new Uint8Array(this.n);
     for (let c = 0; c < this.n; c++) {
       const sid = m.catchment[c];
-      if (sid >= 0) out[c] = owners[sid] >= 0 ? owners[sid] : -1;
+      if (sid < 0) continue;
+      if (owners[sid] >= 0) out[c] = owners[sid];
+      else if (owners[sid] <= -2) vacant[c] = 1;      // its town is not founded yet, or already ruined
     }
-    return out;
+    const anchors = new Set<number>();
+    S.forEach((s, i) => { if (owners[i] >= -1) anchors.add(s.cell); });
+    return tidyTerritory(out, this.neighbors, m.water, anchors, vacant);
   }
 
   countryExistsAt(c: Country, year: number): boolean {

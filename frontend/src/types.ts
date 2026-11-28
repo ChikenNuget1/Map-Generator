@@ -3,7 +3,7 @@
 
 export type Kind =
   | "country" | "settlement" | "figure" | "dynasty" | "event" | "landmark"
-  | "culture" | "religion" | "feature" | "province" | "faction";
+  | "culture" | "religion" | "feature" | "province" | "faction" | "species";
 
 export interface Ref { kind: string; id: number; role?: string }
 export interface Selection { kind: Kind | "world"; id: number }
@@ -25,7 +25,7 @@ export interface CountryStats {
     recent_wars: number[]; record: Record<string, number>; at_war: boolean; strength_index: number;
   };
   stability: number; stability_label: string; gdp: number; gdp_per_capita: number;
-  provinces?: number[]; factions?: number[]; output_history?: [number, number][];
+  provinces?: number[]; factions?: number[]; output_history?: [number, number][]; map_colour?: string;
 }
 
 export interface Country {
@@ -42,6 +42,7 @@ export interface Country {
 export interface SettlementStats {
   tier: string; resources?: string[]; port?: boolean; capital_of?: number; hinterland_cells?: number;
   owners_count?: number; growth_100y?: number | null; trade_routes?: number; roles?: string[]; industries?: string[];
+  market?: string;
 }
 
 export interface Settlement {
@@ -147,6 +148,69 @@ export interface PriceHistory {
   shocks: { year: number; good: string; change: number; event: number }[];
 }
 
+export type SectorKey = "agriculture" | "extraction" | "manufacturing" | "trade" | "services" | "military";
+
+export interface EconomyGoodPosition {
+  supply: number; demand: number; exports: number; imports: number; price: number; shortage: number; unsold: number;
+}
+
+export interface CountryEconomy {
+  workforce: number;
+  sectors: Record<SectorKey, { workers: number; value: number }>;
+  goods: Record<string, EconomyGoodPosition>;
+  trade: { exports: number; imports: number; balance: number; openness: number;
+    partners: { country: number; exports: number; imports: number }[] };
+  price_level: number; inflation: number;
+  currency: { regime: string; rate: number; peg: number | null; debasements: number[] };
+  budget: { revenue: Record<string, number>; spending: Record<string, number>; balance: number; tax_take: number;
+    debt: number; debt_ratio: number; interest_rate: number; rating: string; defaults: number[]; debt_events: number[] };
+  living: { real_income: number; daily_wage: number; gini: number; poverty: number; index: number };
+  growth: number | null; shortages: string[]; gluts: string[];
+  issues: { type: string; severity: number; text: string; good?: string; country?: number; reason?: string }[];
+}
+
+export interface EconomyGood {
+  label: string; category: string; base: number; price: number; supply: number; demand: number; traded: number;
+  producers: [number, number][]; cheapest: number; dearest: number; price_range: [number, number];
+}
+
+export interface Firm {
+  id: number; kind: string; sector: SectorKey; industry: string; country: number; hq: number; founded: number;
+  founder: number; event: number; turnover: number; name: string; good?: string;
+}
+
+export interface Economy {
+  reference: number; sectors: SectorKey[]; sector_labels: Record<SectorKey, string>;
+  goods: Record<string, EconomyGood>; countries: Record<string, CountryEconomy>;
+  flows: { exporter: number; importer: number; value: number; goods: Record<string, number>; route: boolean }[];
+  markets: { settlement: number; country: number; tier: string; score: number; goods: string[]; routes: number; port: boolean }[];
+  firms: Firm[];
+  world: { gdp: number; trade: number; openness: number; sectors: Record<SectorKey, number>; workforce: number; regime: string };
+}
+
+export type Runs = [number, number][];
+
+export interface Species {
+  id: number; archetype: string; kingdom: "animal" | "plant" | "fungus"; cls: string; kin: string; role: string;
+  kind: "wild" | "magic" | "alien" | "domestic" | "cultivated" | "introduced" | "feral";
+  habitats: string[]; landmass: number; range: Runs; current: Runs | null; danger: number; tags: string[];
+  island: boolean; uses: string[]; status: string; trend?: string; threats?: string[]; population?: number;
+  abundance?: [number, number][]; extinct?: { year: number; cause: string; use?: string; country?: number; settlement?: number; event?: number };
+  protected_in?: number[]; countries: [number, number][]; elevation?: [number, number]; biomes: [number, number][];
+  size?: { class: string; length: [number, number]; mass: [number, number] }; height?: [number, number];
+  lifespan?: [number, number]; social?: string; activity?: string; diet?: string; looks: string[];
+  form?: string; flowers?: string; season?: string; fruit?: string; leaf?: string; toxic?: number; magic?: string; mutation?: string;
+  domestication?: { culture: number; year: number | null; cultures: number[]; landfall: number };
+  ancestor?: number; descendants?: number[]; sacred?: { religion: number; deity: number }[]; national_of?: number[];
+  named_places?: number[]; described?: { figure: number; event: number; year: number }; incursions?: number[];
+  famines?: number[]; plagues?: number[]; introduced?: { landmass: number; year: number; settlement: number }[];
+  trade?: { good: string; label: string; price: number | null; producers: number[] };
+  name: string; proper?: boolean; scientific: string; native: [number, string][]; breeds?: string[];
+  text: { summary?: string; lore?: string }; notes?: string;
+}
+
+export interface Wildlife { species: Species[]; national: Record<string, { animal?: number; plant?: number }> }
+
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
   eras: Era[]; world: Record<string, any>; setting: { key: string; label: string; tiers: string[] };
@@ -161,6 +225,8 @@ export interface WorldPayload {
     provinces?: Province[]; factions?: Faction[];
   };
   priceHistory?: PriceHistory;
+  economy?: Economy | null;
+  wildlife?: Wildlife | null;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];
