@@ -438,7 +438,7 @@ FAUNA = [
 DOMESTIC = [
     F("cattle", "mammal", "Cattle and kin", "grazer", "large", ("cattle", "kine"), ("grassland",), kind="domestic", ancestor="wild_ox",
       uses=("milk", "meat", "hide", "draught"), resource="livestock", social=("herds",), life=(18, 22),
-      diet="grass and hay", looks=("short horns or none, bred for milk or beef",), tags=("cattle",), charisma=1.2, needs=("dairy and mutton", "livestock")),
+      diet="grass and hay", looks=("short horns, or none at all", "a broad, heavy frame"), tags=("cattle",), charisma=1.2, needs=("dairy and mutton", "livestock")),
     F("sheep", "mammal", "Goats and sheep", "grazer", "medium", ("sheep",), ("grassland",), kind="domestic", ancestor="wild_sheep",
       uses=("wool", "meat", "milk"), resource="wool", social=("flocks",), life=(10, 12),
       diet="grass, closely cropped", looks=("a fleece sheared each spring",), tags=("sheep",), charisma=1.0, needs=("dairy and mutton", "wool")),
@@ -453,7 +453,7 @@ DOMESTIC = [
       diet="grain and scraps", looks=("a crowing rooster at dawn",), tags=("fowl",), charisma=0.6, needs=("livestock",)),
     F("horse", "mammal", "Horses and kin", "grazer", "large", ("horse",), ("grassland",), kind="domestic", ancestor="wild_horse",
       uses=("riding", "draught", "war"), resource="horses", social=("herds",), life=(25, 30),
-      diet="grass, hay and oats", looks=("bred into many coats and builds",), tags=("horse",), charisma=1.9, needs=("horses",)),
+      diet="grass, hay and oats", looks=("coats and builds of every kind", "a long, flowing mane"), tags=("horse",), charisma=1.9, needs=("horses",)),
     F("camel", "mammal", "Camels", "browser", "large", ("camel",), ("desert",), kind="domestic", ancestor="wild_camel",
       uses=("riding", "milk", "hair", "caravans"), life=(35, 45),
       diet="thorny desert plants", looks=("a single or double hump",), tags=("camel",), charisma=1.4, needs=("dates",)),
@@ -462,10 +462,10 @@ DOMESTIC = [
       diet="mountain grasses", looks=("a skirt of long hair",), tags=("cattle",), charisma=1.3, needs=("highland",)),
     F("herd_reindeer", "mammal", "Deer and kin", "grazer", "medium", ("herd reindeer",), ("tundra",), kind="domestic", ancestor="reindeer",
       uses=("milk", "meat", "draught"), life=(12, 16),
-      diet="lichen and grasses", looks=("tamer and smaller than its wild kin",), tags=("deer",), charisma=1.2, needs=("rye and barley", "nomadic")),
+      diet="lichen and grasses", looks=("a smaller, gentler build than its wild kin",), tags=("deer",), charisma=1.2, needs=("rye and barley", "nomadic")),
     F("dog", "mammal", "Dogs and wolves", "omnivore", "medium", ("dog", "hound"), ("grassland",), kind="domestic", ancestor="wolf",
       uses=("hunting", "herding", "guarding", "companionship"), life=(10, 15),
-      diet="meat and scraps", looks=("bred into shapes from lap dogs to mastiffs",), tags=("dog",), charisma=1.5, needs=()),
+      diet="meat and scraps", looks=("shapes ranging from lap dogs to mastiffs",), tags=("dog",), charisma=1.5, needs=()),
     F("cat", "mammal", "Small cats", "predator", "small", ("cat",), ("grassland",), kind="domestic", ancestor="lynx",
       uses=("pest control", "companionship"), life=(12, 18),
       diet="mice from the granaries", looks=("a supple body and night-seeing eyes",), tags=("cat",), charisma=1.2, needs=("agrarian",)),
@@ -474,7 +474,7 @@ DOMESTIC = [
       diet="mulberry leaves", looks=("a pale moth that can no longer fly",), tags=("moth",), charisma=0.8, needs=("silk",)),
     F("honeybee", "insect", "Bees and wasps", "pollinator", "tiny", ("honeybee",), ("grassland",), kind="domestic", ancestor="bee",
       uses=("honey", "wax", "pollination"), life=(0.1, 3),
-      diet="nectar and pollen", looks=("kept in hives of straw or wood",), tags=("bee",), charisma=1.0, needs=("agrarian",)),
+      diet="nectar and pollen", looks=("a golden-banded body", "a gentler temper than its wild kin"), tags=("bee",), charisma=1.0, needs=("agrarian",)),
 ]
 
 FLORA = [

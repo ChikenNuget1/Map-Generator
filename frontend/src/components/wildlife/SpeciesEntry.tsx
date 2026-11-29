@@ -50,8 +50,18 @@ export default function SpeciesEntry({ sp, onBack, theme, bookLabel }: { sp: Spe
   const fauna = isFauna(sp);
   const group = CLASS_LABEL[sp.cls] ?? titleCase(sp.cls);
   const kindLabel = `${bookLabel} · ${SINGULAR[group] ?? group}${sp.kin && sp.kin !== group ? ` · ${sp.kin}` : ""}`;
+  // the name is a word of a world language: show where it comes from and what it means
+  const ety = sp.etymology;
+  const etymology = ety && (
+    <span className="etymology">
+      From <EntityLink kind="culture" id={ety.culture} form="adj" />{" "}
+      {ety.words.map((w, i) => (
+        <span key={i}>{i ? " + " : ""}<i>{w}</i> <span className="gloss">‘{ety.glosses[i]}’</span></span>
+      ))}
+    </span>
+  );
   const native = sp.native.map(([c, word], i) => (
-    <span key={c}>{i ? "; " : ""}<EntityLink kind="culture" id={c} form="adj" /> <i>{word}</i></span>
+    <span key={c}>{i ? "; " : ""}<i>{word}</i> to the <EntityLink kind="culture" id={c} /></span>
   ));
   const fieldRows: [string, ReactNode][] = fauna ? [
     ["Length", sp.size ? `${fmtLength(sp.size.length[0])} – ${fmtLength(sp.size.length[1])}` : null],
@@ -82,7 +92,8 @@ export default function SpeciesEntry({ sp, onBack, theme, bookLabel }: { sp: Spe
           <EntityHeader kind="species" id={sp.id} name={sp.name} notes={sp.notes} kindLabel={kindLabel}
             subtitle={<div className="entry-names">
               <i className="scientific">{sp.scientific}</i>
-              {native.length > 0 && <span className="native">Known as {native}</span>}
+              {etymology}
+              {native.length > 0 && <span className="native">Also called {native}</span>}
             </div>} />
           <StatusScale sp={sp} />
         </div>

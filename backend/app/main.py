@@ -21,7 +21,7 @@ from worldgen import GENERATOR_VERSION
 from worldgen.config import PARAMETERS, WorldConfig
 from worldgen.culture.inspirations import INSPIRATION_GROUPS
 from worldgen.payload import build_payload
-from worldgen.pipeline import REGENERABLE, generate_world, regenerate
+from worldgen.pipeline import REGENERABLE, generate_world, needs_name_refresh, refresh, regenerate
 from worldgen.settings import SETTINGS
 
 from .llm import LLMError, build_fact_sheet, get_provider, validate
@@ -53,6 +53,10 @@ def _payload_bytes(world_id: str) -> bytes:
     world = store.load_world(world_id)
     if world is None:
         raise HTTPException(404, "World not found")
+    if needs_name_refresh(world):
+        # species named before names came from world languages: rename them in place, same seeds, nothing else moves
+        world = refresh(world, ["naming", "narrative"])
+        store.save_world(world_id, world, _summary(world))
     data = json.dumps(build_payload(world, world_id, store.overrides(world_id)), separators=(",", ":")).encode()
     with _payload_lock:
         _payload_cache[world_id] = data

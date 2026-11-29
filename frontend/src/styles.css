@@ -602,3 +602,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .extinct-note { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--surface-2);
   border-left: 3px solid var(--tone-gone); font-size: 14px; margin-top: 10px; }
 @media (max-width: 900px) { .entry-grid { grid-template-columns: 1fr; } .entry-side { position: static; } }
+.entry-names .etymology { font-size: 13.5px; color: var(--ink-2); }
+.entry-names .etymology i, .entry-names .native i { font-family: var(--serif); font-size: 15px; color: var(--ink); }
+.entry-names .gloss { color: var(--muted); }

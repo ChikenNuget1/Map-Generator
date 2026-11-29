@@ -33,12 +33,14 @@ def _economy(pres, N: dict) -> dict | None:
 
 
 def _wildlife(world, N: dict, X: dict, ov) -> dict | None:
+    from .wildlife import likeness_of
     wl = world.stages.get("wildlife")
     if wl is None or not wl.species:
         return None
     species = []
     for sp in wl.species:
         d = {k: v for k, v in sp.items() if k != "name_spec"}
+        d["likeness"] = likeness_of(sp)
         species.append(_merge(d, N.get("species", {}).get(str(sp["id"])), {"text": X.get("species", {}).get(str(sp["id"]), {})},
                               ov("species", sp["id"])))
     return {"species": species, "national": wl.national}

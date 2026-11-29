@@ -205,7 +205,8 @@ export interface Species {
   named_places?: number[]; described?: { figure: number; event: number; year: number }; incursions?: number[];
   famines?: number[]; plagues?: number[]; introduced?: { landmass: number; year: number; settlement: number }[];
   trade?: { good: string; label: string; price: number | null; producers: number[] };
-  name: string; proper?: boolean; scientific: string; native: [number, string][]; breeds?: string[];
+  name: string; name_culture?: number; etymology?: { culture: number; words: string[]; glosses: string[] };
+  likeness?: string | null; scientific: string; native: [number, string][]; breeds?: string[];
   text: { summary?: string; lore?: string }; notes?: string;
 }
 

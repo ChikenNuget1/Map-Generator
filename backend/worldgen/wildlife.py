@@ -40,6 +40,21 @@ from .wildlife_data import (ALIEN_FAUNA, ALIEN_FLORA, BIOME_GROUP, DENSITY, DESC
                             HABITAT_DESCRIPTORS, MAGIC_FAUNA, MAGIC_FLORA, MUTATIONS, PLANT_HEIGHT, SACRED, SIZES)
 
 STATUS_ORDER = ["LC", "NT", "VU", "EN", "CR", "EW", "EX"]
+# plain, widely understood words for what an archetype is, where its first noun is too specific or invented
+LIKENESS = {
+    "river_horse": "hippopotamus", "camelopard": "giraffe", "glutton": "wolverine", "dye_insect": "scale insect",
+    "songbird": "songbird", "junglefowl": "jungle fowl", "flightless_bird": "flightless bird", "tigerfish": "predatory river fish",
+    "herd_reindeer": "reindeer", "silverhorn": "unicorn", "great_spider": "giant spider", "great_wolf": "giant wolf",
+    "wisp": "will-o'-the-wisp", "drake": "lesser dragon", "wyrm": "dragon", "roc": "giant bird of prey",
+    "basilisk": "basilisk", "kraken": "giant octopus",
+    "mushroom": "mushroom", "toadstool": "poisonous toadstool", "bracket": "bracket fungus", "hardwood": "tropical hardwood",
+    "giant_conifer": "giant conifer", "fruit_tree": "wild apple", "berry_bush": "berry bush", "aromatic": "aromatic herb",
+    "creosote": "desert shrub", "dye_plant": "dye plant", "spice_vine": "spice plant", "cottongrass": "sedge",
+    "starflower": "alpine flower", "moss": "lichen", "tuber": "root crop", "pitcher_plant": "carnivorous plant",
+    "herb": "herb", "feather_grass": "tall grass", "reed": "reed", "palm": "palm", "fever_tree": "fever tree",
+    "moonpetal": "night-blooming flower", "glowcap": "glowing mushroom", "bloodthorn": "thorny shrub",
+    "aetherbloom": "crystal flower", "silverleaf": "silver-leaved tree", "witchwood": "witch tree", "liana": "liana",
+}
 ERA_USE = {"ancient": 0.8, "medieval": 0.9, "early_modern": 1.0, "industrial": 1.15, "modern": 1.3, "future": 1.2,
            "post_collapse": 0.55}
 ERA_HUNT = {"ancient": 0.35, "medieval": 0.45, "early_modern": 0.7, "industrial": 1.0, "modern": 0.75, "future": 0.45,
@@ -262,7 +277,10 @@ def generate_wildlife(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cul
             "role": arch["role"], "kind": kind or arch["kind"], "habitats": [h for h, k in groups.most_common() if k > 0],
             "landmass": int(lm), "range": cells, "danger": arch.get("danger", 0), "tags": list(arch.get("tags", ())),
             "charisma": arch["charisma"], "island": bool(island), "uses_keys": list(arch["uses"]),
-            "name_spec": {"noun": noun, "descriptor": descriptor, "concept": arch.get("concept") or arch["key"].split("_")[0],
+            # what it is, in plain words, for descriptions and search (alien life has no earthly likeness)
+            "likeness": None if arch["kind"] == "alien" else LIKENESS.get(arch["key"], arch["nouns"][0]),
+            "name_spec": {"noun": noun, "descriptor": descriptor, "concept": arch.get("concept") or arch["key"],
+                          "habitat": main,
                           "mod_concept": DESCRIPTORS.get(descriptor, ("vulgaris", "old"))[1],
                           "epithet": DESCRIPTORS.get(descriptor, ("vulgaris", "old"))[0], "genus": arch["key"]},
         }
@@ -542,6 +560,16 @@ _ARCH = {a["key"]: a for a in FAUNA + FLORA + DOMESTIC + MAGIC_FAUNA + MAGIC_FLO
 
 def _arch(key: str) -> dict:
     return _ARCH[key]
+
+
+def likeness_of(sp: dict) -> str | None:
+    """Plain words for what a species is (also for species saved before this was stored)."""
+    if "likeness" in sp:
+        return sp["likeness"]
+    arch = _ARCH.get(sp["archetype"])
+    if arch is None or arch["kind"] == "alien":
+        return None
+    return LIKENESS.get(arch["key"], arch["nouns"][0])
 
 
 def _round_mass(m: float) -> float:

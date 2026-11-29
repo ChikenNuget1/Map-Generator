@@ -107,6 +107,27 @@ def generate_world(cfg: WorldConfig, progress=None) -> World:
     return world
 
 
+def refresh(world: World, stages: list[str]) -> World:
+    """Re-run stages with their existing seeds (no re-roll), e.g. after the generator learned to name things
+    better. Deterministic stages give identical output for everything they produced before."""
+    for s in STAGES:
+        if s in stages:
+            t = time.perf_counter()
+            world.stages[s] = _run(s, world.config, world.stages)
+            world.timings[s] = round(time.perf_counter() - t, 3)
+    return world
+
+
+def needs_name_refresh(world: World) -> bool:
+    """Worlds saved while species still had English common names (before names came from world languages)."""
+    names = world.stages.get("naming")
+    if "wildlife" not in world.stages or names is None:
+        return False
+    from .naming import SPECIES_NAMING_VERSION
+    species = names.data.get("species") or {}
+    return bool(species) and names.data.get("wildlife_naming", {}).get("version") != SPECIES_NAMING_VERSION
+
+
 def regenerate(world: World, stage: str, seed: int | None = None) -> tuple[World, list[str]]:
     if stage not in REGENERABLE:
         raise ValueError(f"stage '{stage}' cannot be regenerated on its own")

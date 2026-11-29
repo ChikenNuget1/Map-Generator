@@ -112,7 +112,8 @@ function Index({ book, onBook, onOpen }: { book: Book; onBook: (b: Book) => void
   const filter = STATUS_FILTERS.find((f) => f[0] === status)![2];
   const shown = all.filter((s) => (group === "all" || s.cls === group) && (habitat === "all" || s.habitats.includes(habitat))
     && filter(s) && (land === "all" || String(s.landmass) === land)
-    && (!needle || s.name.toLowerCase().includes(needle) || s.scientific.toLowerCase().includes(needle) || s.kin.toLowerCase().includes(needle)))
+    && (!needle || s.name.toLowerCase().includes(needle) || s.scientific.toLowerCase().includes(needle) || s.kin.toLowerCase().includes(needle)
+      || (s.likeness || "").toLowerCase().includes(needle) || s.native.some(([, w]) => w.toLowerCase().includes(needle))))
     .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "status" ? (SEVERITY[a.status] - SEVERITY[b.status]) || a.name.localeCompare(b.name)
       : (CLASS_LABEL[a.cls] ?? a.cls).localeCompare(CLASS_LABEL[b.cls] ?? b.cls) || a.kin.localeCompare(b.kin) || a.name.localeCompare(b.name));
   return (
@@ -133,7 +134,7 @@ function Index({ book, onBook, onOpen }: { book: Book; onBook: (b: Book) => void
         </div>
         <div className="wl-filters" role="search">
           <label className="wl-search"><Icon name="search" size={15} />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search the ${BOOK_LABEL[book].toLowerCase()}…`} aria-label="Search entries" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={book === "fauna" ? "Search by name or kind, e.g. wolf…" : "Search by name or kind, e.g. oak…"} aria-label="Search entries" />
           </label>
           <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
             <option value="all">All groups</option>
@@ -164,7 +165,7 @@ function Index({ book, onBook, onOpen }: { book: Book; onBook: (b: Book) => void
                 <span className="card-text">
                   <span className="card-name">{s.name}</span>
                   <i className="card-sci">{s.scientific}</i>
-                  <span className="card-meta">{s.kin} · {s.habitats.slice(0, 2).map((h) => HABITAT[h] ?? h).join(", ")}</span>
+                  <span className="card-meta">{s.likeness ? s.likeness.charAt(0).toUpperCase() + s.likeness.slice(1) : s.kin} · {s.habitats.slice(0, 2).map((h) => HABITAT[h] ?? h).join(", ")}</span>
                 </span>
                 <span className={`status-chip tone-${st.tone}`} title={st.label}>{SCALE.includes(s.status) ? s.status : st.label}</span>
               </button>

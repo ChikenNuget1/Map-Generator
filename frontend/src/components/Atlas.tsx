@@ -390,7 +390,11 @@ function Search({ inputRef }: { inputRef: React.RefObject<HTMLInputElement> }) {
     (E.provinces || []).forEach((pv) => add("province", pv.id, pv.name, `Province of ${nav.idx.name("country", pv.country)}`));
     (E.factions || []).forEach((fa) => add("faction", fa.id, nav.idx.plain(fa.name), `Faction in ${nav.idx.name("country", fa.country)}`));
     (nav.idx.p.wildlife?.species || []).forEach((sp) => {
-      add("species", sp.id, sp.name, sp.kingdom === "animal" ? "Bestiary" : "Botanical atlas");
+      const book = sp.kingdom === "animal" ? "Bestiary" : "Botanical atlas";
+      add("species", sp.id, sp.name, sp.likeness ? `${book} · ${sp.likeness}` : book);
+      if (needle.length > 2 && (sp.likeness || "").toLowerCase().includes(needle) && !sp.name.toLowerCase().includes(needle)) {
+        out.push({ kind: "species", id: sp.id, label: sp.name, sub: `${book} · ${sp.likeness}` });
+      }
       if (needle.length > 3 && sp.scientific.toLowerCase().includes(needle) && !sp.name.toLowerCase().includes(needle)) {
         out.push({ kind: "species", id: sp.id, label: sp.scientific, sub: sp.name });
       }

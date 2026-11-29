@@ -643,50 +643,128 @@ def _latin_word(word: str) -> str:
     return "".join(ch for ch in word.lower() if ch.isalpha()) or "ignota"
 
 
+SPECIES_NAMING_VERSION = 7       # bump when species names or their texts change, so saved worlds refresh
+
+HABITAT_CONCEPT = {"polar": "snow", "tundra": "snow", "boreal": "north", "steppe": "field", "grassland": "field",
+                   "scrub": "dry", "temperate_forest": "forest", "desert": "sand", "savanna": "field",
+                   "tropical_forest": "forest", "wetland": "marsh", "alpine": "high", "coast": "sea", "freshwater": "river",
+                   "marine_cold": "sea", "marine_temperate": "sea", "marine_warm": "sea"}
+
+
+def _naming_culture(sp: dict, hist) -> int:
+    """Whose word becomes the species' name: the scholar who described it, the people who first tamed or planted
+    it, or else the people living across most of its range."""
+    d = sp.get("described")
+    if d and d.get("figure", -1) >= 0:
+        return hist.figures[d["figure"]].culture
+    dom = sp.get("domestication")
+    if dom:
+        return dom["culture"]
+    cultures = sp["name_spec"].get("cultures") or []
+    return cultures[0] if cultures else 0
+
+
+# real words a generated scholarly name must not collide with
+AWKWARD = {"fetus", "anus", "penis", "pus", "virus", "status", "bonus", "census", "campus", "genus", "focus", "sinus",
+           "venus", "uterus", "cactus", "onus", "minus", "fungus", "humus", "corpus", "rectus", "mucus", "bogus",
+           "taurus", "versus", "lotus", "canis", "felis", "homo", "ursus", "equus", "lupus"}
+
+
+def _latinate(root: str, ending: str) -> str:
+    root = _latin_word(root)
+    if root and ending and root[-1] in "aeiouy" and ending[0] in "aeiouy":
+        root = root[:-1]
+    return (root + ending).capitalize()
+
+
 def _species_names(wl, out: dict, lang, hist, seed: int) -> None:
-    """Common names (descriptor, place or person + noun), a two-part scientific name shared by the species
-    of one archetype (one genus), and the names the local peoples give them in their own languages."""
+    """Every species is named in a language of this world.
+
+    * **Name**: a word in the tongue of whoever named it (see ``_naming_culture``), compounded from the same
+      morphemes the language uses for place names: a quality (its colour, size or habitat) and the creature or
+      plant itself. Its etymology is kept, so readers learn what the word means rather than seeing an English name.
+    * **Other names**: what the other peoples of its range call it.
+    * **Scholarly name**: a two-part name in the world's own scholarly style. The genus is built from the word for
+      that kind of creature in the language of whoever named the first species of it; the second part honours the
+      describing scholar, the land it comes from, or its quality in the naming language.
+    """
+    from .wildlife import likeness_of
+    out["wildlife_naming"] = {"version": SPECIES_NAMING_VERSION}
     used: set[str] = set()
+    namer = {sp["id"]: _naming_culture(sp, hist) for sp in wl.species}
+    genus_root: dict[str, str] = {}
+    for sp in wl.species:
+        key = sp["name_spec"]["genus"]
+        if key not in genus_root:
+            L0 = lang(namer[sp["id"]])
+            root = L0.morpheme(sp["name_spec"]["concept"])
+            genus_root[key] = root if len(root) >= 3 else L0.root(sp["name_spec"]["concept"]).lower()
     genus_of: dict[str, str] = {}
     for sp in wl.species:
         spec = sp["name_spec"]
         r = Rng(derive_seed(seed, "species", sp["id"]))
+        cid = namer[sp["id"]]
+        L = lang(cid)
+        head, mod = spec["concept"], spec.get("mod_concept", "old")
+        hab = HABITAT_CONCEPT.get(spec.get("habitat", ""), "land")
+        what = likeness_of(sp) or spec["noun"]
+        candidates = [([mod, head], [spec.get("descriptor", ""), what]), ([hab, head], [hab, what]), ([head], [what]),
+                      ([head, mod], [what, spec.get("descriptor", "")]), (["great", head], ["great", what]),
+                      (["little", head], ["little", what])]
+        name, ety = None, None
+        for concepts, glosses in candidates:
+            word = L.compound(concepts)
+            if len(word) >= 4 and word.lower() not in used:
+                parts = [L.morpheme(c) for c in concepts]
+                if L.head_first and len(parts) > 1:
+                    parts, glosses = parts[::-1], glosses[::-1]
+                name, ety = word, {"culture": cid, "words": parts, "glosses": glosses}
+                break
+        salt = 1
+        while name is None:                      # an old, unanalysable word, as many animal names are
+            word = L.root(head, salt)
+            if word.lower() not in used:
+                name, ety = word, {"culture": cid, "words": [word.lower()], "glosses": [f"an old word for the {what}"]}
+            salt += 1
+        used.add(name.lower())
+        # what the other peoples of its range call it
+        others, seen = [], {name.lower()}
+        for oc in list(spec.get("cultures", [])) + list((sp.get("domestication") or {}).get("cultures", [])):
+            if oc == cid:
+                continue
+            w = lang(oc).compound([mod, head])
+            if w.lower() not in seen:
+                others.append([oc, w])
+                seen.add(w.lower())
+            if len(others) >= 3:
+                break
+        # scholarly name
         key = spec["genus"]
         if key not in genus_of:
             g = Rng(derive_seed(seed, "genus", key))
             ends = GENUS_END.get(sp["cls"], GENUS_END.get(sp.get("form", ""), ["us"]))
-            genus_of[key] = (g.choice(LATIN_SYL) + g.choice(LATIN_SYL)).capitalize() + g.choice(ends)
-        place = out["features"].get(str(spec.get("place", -1)), {}).get("root") or ""
+            genus = _latinate(genus_root[key], g.choice(ends))
+            k = 1
+            while genus.lower() in AWKWARD:
+                genus = _latinate(lang(namer[sp["id"]]).root(spec["concept"], k).lower(), g.choice(ends))
+                k += 1
+            genus_of[key] = genus
         person = spec.get("epithet_person")
         family = out["figures"].get(str(person), {}).get("family", "") if person is not None and person >= 0 else ""
+        place = out["features"].get(str(spec.get("place", -1)), {}).get("root") or ""
         if family:
             epithet = _latin_word(family) + "i"
-        elif place and r.random() < 0.25:
+        elif place and r.random() < 0.3:
             epithet = _latin_word(place) + "ensis"
         else:
-            epithet = spec.get("epithet", "vulgaris")
-        noun = spec["noun"]
-        options: list[tuple[str, bool]] = []          # (name, starts with a proper noun)
-        if sp["kind"] in ("domestic", "cultivated", "introduced", "feral"):
-            options.append((noun, False))             # the one tame kind in the world needs no qualifier
-        if family and r.random() < 0.5:
-            options.append((f"{family}'s {noun}", True))
-        if place and r.random() < 0.35:
-            options.append((f"{place} {noun}", True))
-        options += [(f"{spec['descriptor']} {noun}", False), (f"{place} {noun}", True) if place else (f"common {noun}", False),
-                    (f"{spec['descriptor']} {place} {noun}", False) if place else (f"great {noun}", False)]
-        options = [(o, pr) for o, pr in options if len(set(o.lower().split())) == len(o.split())] or options
-        name, proper = next(((o, pr) for o, pr in options if o.lower() not in used), (f"{options[0][0]} {len(used)}", options[0][1]))
-        used.add(name.lower())
-        native, seen_words = [], set()
-        for cid in spec.get("cultures", [])[:3]:
-            word = lang(cid).compound([spec.get("mod_concept", "old"), spec.get("concept", "beast")])
-            if word not in seen_words:
-                native.append([cid, word])
-                seen_words.add(word)
-        entry = {"name": name[0].upper() + name[1:], "proper": proper, "scientific": f"{genus_of[key]} {epithet}",
-                 "native": native[:2]}
+            q = _latin_word(L.morpheme(mod))
+            if len(q) < 4:                       # short morphemes make stubby names; use the fuller word
+                q = _latin_word(L.root(mod))
+            epithet = q + ("" if q[-1] in "aeiou" else "us") if len(q) >= 4 else q + "ensis"
+        entry = {"name": name, "name_culture": cid, "etymology": ety, "scientific": f"{genus_of[key]} {epithet}",
+                 "native": others}
         dom = sp.get("domestication")
         if dom:
-            entry["breeds"] = [f"{out['cultures'].get(str(c), {}).get('adjective', '')} {noun}".strip() for c in dom.get("cultures", [])[:4]]
+            entry["breeds"] = [f"{out['cultures'].get(str(c), {}).get('adjective', '')} {lang(c).compound([head])}".strip()
+                               for c in dom.get("cultures", [])[:4]]
         out["species"][str(sp["id"])] = entry

@@ -111,5 +111,25 @@ def test_payload_entries_read_like_a_field_guide(modern_world):
     assert len(set(names)) == len(names), "common names are unique"
     for s in species:
         assert s["scientific"].count(" ") == 1 and s["scientific"][0].isupper()
-        assert s["text"]["summary"].startswith("The ")
+        assert s["name"] in s["text"]["summary"], "the description names the species"
         assert "name_spec" not in s
+
+
+def test_names_come_from_world_languages(any_world):
+    hist, wl = any_world.history, any_world.wildlife
+    names = any_world.naming.data["species"]
+    texts = any_world.narrative.data["species"]
+    for s in wl.species:
+        n = names[str(s["id"])]
+        word = n["name"].lower()
+        assert " " not in word and "'" not in word, f"'{n['name']}' reads like an English name"
+        if s.get("likeness"):
+            assert s["likeness"].split()[-1] not in word.split(), "the name does not give the creature away"
+            assert s["likeness"].split()[-1] in texts[str(s["id"])]["summary"].lower(), "the description says what it is"
+        ety = n["etymology"]
+        assert ety["words"] and len(ety["words"]) == len(ety["glosses"])
+        if s.get("described"):
+            assert ety["culture"] == hist.figures[s["described"]["figure"]].culture, "named in the describer's tongue"
+        elif s.get("domestication"):
+            assert ety["culture"] == s["domestication"]["culture"], "named by the people who first tamed or planted it"
+        assert all(c != ety["culture"] for c, _ in n["native"]), "other names come from other peoples"

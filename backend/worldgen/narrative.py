@@ -900,6 +900,9 @@ ROLE_PHRASE = {"apex predator": "It is the top predator of its range", "predator
                "filter feeder": "It feeds by straining the water", "pollinator": "It is an important pollinator",
                "frugivore": "It lives on fruit", "decomposer": "It breaks down dead matter", "parasite": "It is a parasite",
                "herbivore": "It feeds on plants", "unknown": "What it lives on is disputed"}
+MASS_NOUNS = {"rice", "wheat", "barley", "millet", "flax", "cotton", "sugar cane", "tobacco", "cacao", "cattle", "sheep"}
+ACTIVE_PHRASE = {"diurnal": "", "crepuscular": "active at dawn and dusk", "nocturnal": "active by night",
+                 "day and night": "active by day and night", "dusk": "active at dusk"}
 CAUSE = {"hunted": "hunted out for its {use}", "harvested": "cut and gathered until none were left",
          "habitat": "its last haunts cleared for fields and pasture", "persecuted": "killed off as a danger to herds and people",
          "collapse": "lost in the upheaval of the Collapse", "introduced": "wiped out by rats and other animals brought by settlers"}
@@ -910,28 +913,84 @@ def species_text(sp: dict, w) -> dict:
     from .wildlife_data import HABITAT_LABEL
     hist = w.hist
     name = w.names.get("species", sp["id"]) or "This species"
-    if not (w.names.data.get("species", {}).get(str(sp["id"]), {}).get("proper")):
-        name = name[0].lower() + name[1:]
-    where = listing([HABITAT_LABEL.get(h, h) for h in sp["habitats"][:3]])
+    from .wildlife import likeness_of
+    like = likeness_of(sp)
+    r = Rng(derive_seed(w.cfg.stage_seed("narrative"), "species", sp["id"]))
+    pick = r.choice
+    prose = {"coast": "coastal lands", "polar": "polar ice"}
+    where = listing([prose.get(h) or HABITAT_LABEL.get(h, h) for h in sp["habitats"][:3]]) or "the settled lands"
     wild = sp["kind"] not in ("domestic", "cultivated", "introduced")
-    land = f" of {tok('feature', sp['landmass'])}" if sp["landmass"] >= 0 and wild else ""
+    land_name = tok("feature", sp["landmass"]) if sp["landmass"] >= 0 and wild else ""
+    land = f" of {land_name}" if land_name else ""
+    kin = (sp.get("kin") or "").lower()
     if sp["kingdom"] == "animal":
         size = SIZE_WORD.get(sp.get("size", {}).get("class", "small"), "")
-        summary = f"The {name} is {article(size)} {size} {CLASS_WORD.get(sp['cls'], sp['cls'])} of {where}{land}."
+        cls = CLASS_WORD.get(sp["cls"], sp["cls"])
+        if like and sp["kind"] in ("domestic", "feral", "introduced"):
+            tame = {"domestic": "domestic", "feral": "feral", "introduced": "introduced"}[sp["kind"]]
+            openings = [
+                f"The {name} is the {tame} {like} of these lands, {article(size)} {size} {cls} of {where}.",
+                (f"{tame.capitalize()} {like}" if like in MASS_NOUNS else f"{article(tame).capitalize()} {tame} {like}")
+                + f", the {name} is kept across {where}.",
+                f"Across {where}, people keep the {name} as their {like}: {article(size)} {size} {cls} bred over long generations.",
+            ]
+        elif like:
+            openings = [
+                f"The {name} is {article(like)} {like} of {where}{land}.",
+                f"{article(size).capitalize()} {size} {like} of {where}{land}, the {name} is one of the {kin} of this world.",
+                f"Found in {where}{land}, the {name} is {article(size)} {size} {like}.",
+                f"The {name} belongs to the {kin}: {article(like)} {like} of {where}{land}.",
+                f"Much like {article(like)} {like}, the {name} is {article(size)} {size} {cls} of {where}{land}.",
+                f"Travellers in the {where.split(',')[0].split(' and ')[0]}{land} know the {name}, {article(like)} {like}.",
+            ]
+        else:
+            openings = [
+                f"The {name} is {article(size)} {size} {cls} of {where}{land}.",
+                f"{article(size).capitalize()} {size} {cls} of {where}{land}, the {name} has no counterpart on old Earth.",
+                f"Found in {where}{land}, the {name} is {article(size)} {size} {cls}.",
+            ]
+        summary = pick(openings)
         if sp.get("looks"):
-            summary += f" It is known by {listing(sp['looks'][:2])}."
-        role = ROLE_PHRASE.get(sp["role"], "")
-        if role and sp.get("diet"):
-            summary += f" {role}, taking {sp['diet']}."
-        social = sp.get("social")
+            looks = listing(sp["looks"][:2])
+            phrasings = [f"It is known by {looks}.", f"Look for {looks}.", f"It is easily told by {looks}.", f"Its marks are {looks}."]
+            if wild:
+                phrasings.append(f"Those who have seen it speak of {looks}.")
+            summary += " " + pick(phrasings)
+        diet = sp.get("diet") or ""
+        if sp["role"] == "unknown":
+            summary += " No one knows what it lives on." if diet.startswith("unknown") else f" It is said to live on {diet}."
+        elif diet:
+            role = ROLE_PHRASE.get(sp["role"], "It feeds")
+            summary += f" {role}, {pick(['taking', 'living on', 'feeding on'])} {diet}."
+        social, act = sp.get("social"), ACTIVE_PHRASE.get(sp.get("activity", ""), "")
         if social and social != "solitary":
-            summary += f" It lives in {social}"
-            summary += f" and is {sp['activity']}." if sp.get("activity") and sp["activity"] != "diurnal" else "."
+            summary += f" {pick(['It lives in', 'It gathers in', 'It keeps to'])} {social}" + (f", {act}." if act else ".")
         elif social == "solitary":
-            summary += " It lives alone outside the breeding season."
+            summary += " " + pick(["It lives alone outside the breeding season", "It keeps to itself except when breeding",
+                                   "It is a solitary creature"]) + (f", {act}." if act else ".")
     else:
         form = sp.get("form", "plant")
-        summary = f"The {name} is {article(form)} {form} of {where}{land}."
+        if like and sp["kind"] in ("cultivated", "introduced"):
+            np_ = f"a {like} crop" if like in MASS_NOUNS else f"{article(like)} {like}"
+            openings = [
+                f"The {name} is {np_} grown across {where}.",
+                f"Farmers raise the {name}, {np_}, in fields across {where}.",
+                f"{np_[0].upper() + np_[1:]} long tended by people, the {name} is {article(form)} {form} of {where}.",
+            ]
+        elif like:
+            openings = [
+                f"The {name} is {article(like)} {like} of {where}{land}.",
+                f"{article(like).capitalize()} {like} of {where}{land}, the {name} is one of the {kin} of this world.",
+                f"Found in {where}{land}, the {name} is {article(form)} {form} much like {article(like)} {like}.",
+                f"The {name} belongs to the {kin}: {article(like)} {like} of {where}{land}.",
+                f"In the {where.split(',')[0].split(' and ')[0]}{land} grows the {name}, {article(like)} {like}.",
+            ]
+        else:
+            openings = [
+                f"The {name} is {article(form)} {form} of {where}{land}.",
+                f"Found in {where}{land}, the {name} is {article(form)} {form} with no counterpart on old Earth.",
+            ]
+        summary = pick(openings)
         bits = []
         if sp.get("leaf"):
             bits.append(sp["leaf"][0].upper() + sp["leaf"][1:])
