@@ -3,6 +3,7 @@ import { fmtPop } from "../../world";
 import type { Culture } from "../../types";
 import { Callout, EntityLink, Flag, RichText, Section, Stat, StatGrid, useNav } from "../common";
 import PriceChart from "../PriceChart";
+import { NewsCard } from "../news/NewsFeed";
 import Icon from "../icons";
 import { EventList } from "./EventList";
 
@@ -61,6 +62,24 @@ export default function WorldOverview() {
     return [...byFamily.entries()].sort((a, b) => a[0] - b[0]);
   }, [p]);
   const children = (id: number) => p.entities.cultures.filter((c) => c.parent === id);
+  // the most important story of each nation this week, official or international first
+  const headlines = useMemo(() => {
+    // one story per nation, and never two of the same kind: the front page should read like a world, not a template
+    const shape = (h: string) => h.replace(/\[\[[^\]]+\]\]/g, "X").replace(/\*[^*]+\*/g, "N");
+    const pool = (p.news?.items || []).filter((it) => it.days >= 0 && ["official", "international", "economic", "local"].includes(it.category))
+      .sort((a, b) => b.importance - a.importance || a.days - b.days);
+    const seenCountry = new Set<number>(), seenShape = new Set<string>(), seenTopic = new Set<string>(), out: typeof pool = [];
+    for (const it of pool) {
+      const topic = it.topic && it.topic !== it.category ? it.topic : "";
+      if (seenCountry.has(it.country) || seenShape.has(shape(it.headline)) || (topic && seenTopic.has(topic))) continue;
+      seenCountry.add(it.country);
+      seenShape.add(shape(it.headline));
+      if (topic) seenTopic.add(topic);
+      out.push(it);
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [p]);
 
   const interesting = useMemo(() => {
     const picks: { kind: "settlement" | "event" | "figure"; id: number }[] = [];
@@ -134,6 +153,12 @@ export default function WorldOverview() {
           <div key={s.id}><EntityLink kind="settlement" id={s.id} /><span className="muted">{fmtPop(s.population)}</span></div>
         ))}</div>
       </Section>
+
+      {headlines.length > 0 && (
+        <Section title="Around the world">
+          {headlines.map((it) => <NewsCard key={it.id} it={it} showCountry />)}
+        </Section>
+      )}
 
       <Section title="Peoples and their languages">
         <ul className="lineage">

@@ -176,7 +176,7 @@ stage name (or an explicit override after regeneration), so re-rolling one stage
 does not disturb the random streams of the others.
 
 ```
-geography ──► resources ──► cultures ──► history ──► present ──► wildlife ──► naming ──► narrative
+geography ──► resources ──► cultures ──► history ──► present ──► wildlife ──► naming ──► narrative ──► news
 ```
 
 | Stage | Reads | Produces |
@@ -189,6 +189,7 @@ geography ──► resources ──► cultures ──► history ──► pre
 | **wildlife** | geography, resources, cultures, history, present | Species per landmass from habitat archetypes (mythic, alien or mutated by setting), ranges, fortunes through history (land use from settlement growth, hunting priced by the economy, persecution), extinctions, domestic animals and crops from staples, lore links (sacred, national, place names, scholars, incursions, famines, plagues) |
 | **naming** | all above | Per-culture languages (phonology from inspiration profiles, related languages derived from shared proto-languages, lexicon of concepts) and names for every entity from its name spec |
 | **narrative** | all above | Templated descriptions and event summaries using entity tokens |
+| **news** | all above | Current affairs per nation (official, local, international, economic, cultural, rumours, unverified) drawn from the snapshot and recent history, with era-appropriate sources named in local languages and the truth behind every rumour |
 
 ### Consistency mechanisms
 

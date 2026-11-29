@@ -21,6 +21,7 @@ from .narrative import Narrative, generate_narrative
 from .present import Present, generate_present
 from .resources import Resources, generate_resources
 from .wildlife import Wildlife, generate_wildlife
+from .news import News, generate_news
 from .rng import derive_seed
 
 DEPENDS = {
@@ -32,9 +33,10 @@ DEPENDS = {
     "wildlife": ("geography", "resources", "cultures", "history", "present"),
     "naming": ("geography", "cultures", "history", "present", "wildlife"),
     "narrative": ("geography", "cultures", "history", "present", "wildlife", "naming"),
+    "news": ("geography", "cultures", "history", "present", "wildlife", "naming"),
 }
 CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
-           "present": Present, "wildlife": Wildlife, "naming": Names, "narrative": Narrative}
+           "present": Present, "wildlife": Wildlife, "naming": Names, "narrative": Narrative, "news": News}
 REGENERABLE = {
     "geography": "New geography (regenerates the whole world)",
     "resources": "Re-roll resources and settlement sites (and everything built on them)",
@@ -42,6 +44,7 @@ REGENERABLE = {
     "history": "Replay history on the same land and peoples",
     "wildlife": "New wildlife: re-roll the animals and plants for the same land and history",
     "naming": "New names only — structure, dates and borders stay identical",
+    "news": "Fresh news: new headlines, rumours and reports from the same moment",
 }
 
 
@@ -72,6 +75,9 @@ def _run(stage: str, cfg: WorldConfig, st: dict):
     if stage == "narrative":
         return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"],
                                   st.get("wildlife"))
+    if stage == "news":
+        return generate_news(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"),
+                             st["naming"])
     raise ValueError(stage)
 
 
@@ -116,6 +122,11 @@ def refresh(world: World, stages: list[str]) -> World:
             world.stages[s] = _run(s, world.config, world.stages)
             world.timings[s] = round(time.perf_counter() - t, 3)
     return world
+
+
+def missing_additive_stages(world: World) -> list[str]:
+    """Stages added after a world was saved that only add new material (nothing else changes when they run)."""
+    return ["news"] if "news" not in world.stages and "naming" in world.stages else []
 
 
 def needs_name_refresh(world: World) -> bool:

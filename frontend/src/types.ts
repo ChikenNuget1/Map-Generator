@@ -212,6 +212,13 @@ export interface Species {
 
 export interface Wildlife { species: Species[]; national: Record<string, { animal?: number; plant?: number }> }
 
+export interface NewsItem {
+  id: number; country: number; category: "official" | "local" | "international" | "economic" | "cultural" | "rumour" | "unverified";
+  days: number; headline: string; body: string; source: string; refs: [string, number][]; importance: number;
+  reliability: string; topic?: string; truth?: "true" | "false" | "exaggerated" | "unknown"; note?: string;
+}
+export interface NewsOutlet { id: number; country: number; kind: string; settlement: number; native: string | null; gloss: string | null; label: string }
+
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
   eras: Era[]; world: Record<string, any>; setting: { key: string; label: string; tiers: string[] };
@@ -228,6 +235,7 @@ export interface WorldPayload {
   priceHistory?: PriceHistory;
   economy?: Economy | null;
   wildlife?: Wildlife | null;
+  news?: { items: NewsItem[]; outlets: NewsOutlet[] } | null;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];

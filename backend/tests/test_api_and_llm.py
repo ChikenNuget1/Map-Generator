@@ -31,7 +31,7 @@ def test_world_lifecycle(client):
     assert payload["entities"]["countries"][0]["name"] == "Testland"
 
     r = client.post(f"/api/worlds/{wid}/regenerate", json={"stage": "naming"})
-    assert r.json()["regenerated"] == ["naming", "narrative"]
+    assert r.json()["regenerated"] == ["naming", "narrative", "news"]
     payload = client.get(f"/api/worlds/{wid}").json()
     assert payload["entities"]["countries"][0]["name"] == "Testland", "user renames survive regeneration"
 

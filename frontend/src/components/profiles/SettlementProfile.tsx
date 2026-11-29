@@ -4,6 +4,7 @@ import { Chip, EntityLink, Facts, RichText, Section, Sparkline, Stat, StatGrid, 
 import Icon from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
+import { NewsCard } from "../news/NewsFeed";
 
 const FACTOR_LABEL: Record<string, string> = {
   harbour: "Natural harbour", river_mouth: "River mouth", confluence: "River confluence", lakeshore: "Lakeshore",
@@ -22,6 +23,7 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
   const distinctOwners = s.owners.filter((o, i, arr) => o[0] >= 0 && (i === 0 || arr[i - 1][0] !== o[0]));
   const events = (idx.eventsAtSettlement.get(s.id) || []).map((i) => idx.event(i));
   const res = (g: string) => idx.p.resourceTypes[g]?.label ?? g;
+  const news = (idx.p.news?.items || []).filter((it) => it.refs.some(([k, id]) => k === "settlement" && id === s.id)).slice(0, 4);
 
   const overview = () => (
     <>
@@ -40,6 +42,11 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
         ["Market", st.market ? st.market.charAt(0).toUpperCase() + st.market.slice(1) : null],
         ["Nearby resources", (st.resources || []).map(res).join(", ")],
       ]} />
+      {news.length > 0 && (
+        <Section title="In the news">
+          {news.map((it) => <NewsCard key={it.id} it={it} />)}
+        </Section>
+      )}
       {s.landmarks.length > 0 && (
         <Section title="Landmarks">
           <div className="event-chain">

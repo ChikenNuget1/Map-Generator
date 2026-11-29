@@ -7,6 +7,7 @@ import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
 import { FACTION_KIND } from "./PoliticsProfiles";
 import { NationalSymbols } from "../wildlife/WildlifeView";
+import NewsFeed from "../news/NewsFeed";
 
 const ECONOMIC_EVENTS = new Set(["economic_crisis", "golden_age", "discovery", "industrialisation", "trade_pact", "famine"]);
 
@@ -287,6 +288,12 @@ export default function CountryProfile({ c }: { c: Country }) {
         { id: "economy", label: "Economy", content: economy, hidden: !st },
         { id: "military", label: "Military", content: military, hidden: !st },
         { id: "relations", label: `Relations${relations.length ? ` (${relations.length})` : ""}`, content: diplomacy, hidden: !st },
+        { id: "news", label: "News", content: () => (
+          <>
+            <p className="muted small" style={{ marginTop: 12 }}>What people in {c.name} are reading, hearing and whispering at the moment of the atlas.</p>
+            <NewsFeed items={(p.news?.items || []).filter((it) => it.country === c.id)} />
+          </>
+        ), hidden: !st },
         { id: "history", label: "History", content: historyTab },
       ]} />
     </div>

@@ -19,7 +19,7 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Persistence | SQLite stage documents, user overlay (renames, notes), lore cache; partial regeneration of geography, resources, cultures, history, names |
 | AI | Optional Anthropic provider, fact sheets, automatic validation report; app fully usable without it |
 | Atlas UI | Canvas map with 7 modes and 9 layers, pan/zoom/fly-to, hover tooltips, click picking, search, profiles for every entity kind, world overview, timeline with historical border scrubber, rename/notes, regeneration menu, flags rendered from structured specs |
-| Tests | 73 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) and the economy (accounts that sum to output, world trade that balances, no trade across front lines, market-clearing prices, debts and defaults traced to history, firms rooted in the world) and borders (every pocket explained, interior wilderness claimed, border treaties recorded, neighbours coloured apart) and wildlife (ecosystems on every landmass, ranges within habitat, extinctions traced to existing towns, tame species following peoples, lore links, setting-specific casts) |
+| Tests | 82 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) and the economy (accounts that sum to output, world trade that balances, no trade across front lines, market-clearing prices, debts and defaults traced to history, firms rooted in the world) and borders (every pocket explained, interior wilderness claimed, border treaties recorded, neighbours coloured apart) and wildlife (ecosystems on every landmass, ranges within habitat, extinctions traced to existing towns, tame species following peoples, lore links, setting-specific casts, native naming) and news (every kind of story for every nation, well-formed links, truth for every rumour, stories that follow the world) |
 
 ## Phase 2 — depth
 
@@ -34,6 +34,32 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Factions | Royalists, ruling parties, separatists, revanchists, religious minorities, clergy, merchants, war/peace parties, monarchists, reformers, labour movements and guilds, each with a structured agenda and an influence share | Built from the present: minority cultures in provinces → separatists; lost settlements → revanchists; minority faiths → fellowships; trade pacts → merchant leagues; industry → labour; a deposed dynasty → monarchists. Names are unique within each country |
 | Economic history | Crises (debasement, bankruptcy, labour shortage, banking or trade collapse), resource discoveries that make towns boom, golden ages, a world price index for grain, iron, luxuries, precious metals and overall prices, and output history per country | Crises follow war load, plagues, famines and broken pacts; discoveries raise carrying capacity; price shocks come from those events and decay over time |
 | Atlas UI | Provinces layer (borders, labels, click to open), railway and track symbols, province and faction pages, factions and provinces on the country Government tab, output chart and economic history on Economy, culture lineage and sound changes, world family tree, price chart with hover readout and table view, thinkers and makers | Old saved worlds have no phase 2 data; "Regenerate → Replay history" adds it |
+
+## News and current affairs
+
+A `news` stage (`backend/worldgen/news.py`) runs last and gives every nation, at the moment of the snapshot, at least one
+story of each kind: **official announcements, local news, international developments, economic reports, cultural events,
+rumours and gossip, and unverified reports** (about 14–19 per nation). They appear in a **News** tab on each country
+(filterable by kind, upcoming events listed separately), in **Around the world** on the world overview (one story per
+nation, no two alike), and under **In the news** on town pages.
+
+| Kind | Drawn from |
+|---|---|
+| Official | Recent accessions (coronations for hereditary rulers, inaugurations for elected ones), heirs named, new constitutions, mobilisation and victories in ongoing wars, newly ratified alliances, tax rises to cover deficits, price controls and rationing for shortages, protection of endangered species, governors sent to restless provinces |
+| Local | Rebuilding after recent disasters, newly built roads and railways, booming and dwindling towns, dangerous wildlife and locusts near towns, weather true to each town's climate |
+| International | Wars between neighbours, claims and counter-claims, envoys of friendly states, border incidents with hostile ones, new rulers among neighbours and partners |
+| Economic | Inflation, trade balance and chief partner, shortages and gluts, public debt and its causes, the largest firms, mines from recent discoveries |
+| Cultural | The peoples' festivals (by their native names), the state religion's holy days, round-number anniversaries of great events and landmarks, scholars' new works, the national animal |
+| Rumours | The ruler's health, an empty succession, plots by restless factions, gold in the hills, extinct creatures "seen again", troops massing across the border, an empty treasury |
+| Unverified | Upheaval in far-off lands, towns said to have fallen in ongoing wars, hushed-up fevers, mythic beasts in fantasy settings |
+
+Every rumour and unverified report carries its **truth** (true, false, exaggerated or unknown) and a worldbuilder's note
+explaining what the world's data says (e.g. the ruler is 62 and in fair health; the treasury really is in deficit). Sources
+follow the era and the government: royal proclamations, temple edicts, party bulletins or press offices; town criers,
+merchants' letters and minstrels before print; broadsheets, newspapers, feeds or caravan radio after, each named in its
+city's language with a gloss. When nothing in the data calls for a story of some kind, a routine but grounded one fills
+the gap. Worlds saved before this stage get their news generated the first time they open; *Regenerate → Fresh news*
+re-rolls it.
 
 ## Wildlife
 

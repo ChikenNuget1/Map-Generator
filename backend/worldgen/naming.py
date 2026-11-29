@@ -57,9 +57,9 @@ class Names:
         return self.data.get(kind, {}).get(str(id_), {}).get(field, default)
 
 
-def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None) -> Names:
+def build_languages(cfg: WorldConfig, cul: Cultures, hist: History):
+    """The world's languages, rebuilt deterministically from the naming seed (other stages use them too)."""
     seed = cfg.stage_seed("naming")
-    setting = get_setting(cfg.setting)
     cultures = hist.cultures or cul.cultures
     protos: dict[int, Language] = {}
     langs: dict[int, Language] = {}
@@ -73,6 +73,14 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
 
     def lang(cid: int) -> Language:
         return langs.get(cid) or next(iter(langs.values()))
+    return lang
+
+
+def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None) -> Names:
+    seed = cfg.stage_seed("naming")
+    setting = get_setting(cfg.setting)
+    cultures = hist.cultures or cul.cultures
+    lang = build_languages(cfg, cul, hist)
 
     out: dict[str, dict] = defaultdict(dict)
     used: set[str] = set()

@@ -24,10 +24,11 @@ def test_different_seed_different_world():
 
 
 def test_downstream_order():
-    assert downstream("naming") == ["naming", "narrative"]
-    assert downstream("history") == ["history", "present", "wildlife", "naming", "narrative"]
-    assert downstream("wildlife") == ["wildlife", "naming", "narrative"]
-    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 8
+    assert downstream("naming") == ["naming", "narrative", "news"]
+    assert downstream("history") == ["history", "present", "wildlife", "naming", "narrative", "news"]
+    assert downstream("wildlife") == ["wildlife", "naming", "narrative", "news"]
+    assert downstream("news") == ["news"]
+    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 9
 
 
 def test_new_names_keep_structure(world):
@@ -35,7 +36,7 @@ def test_new_names_keep_structure(world):
     before_history = json.dumps(w.history.to_json(), sort_keys=True)
     before_names = w.naming.data["settlements"]
     w, redone = regenerate(w, "naming")
-    assert redone == ["naming", "narrative"]
+    assert redone == ["naming", "narrative", "news"]
     assert json.dumps(w.history.to_json(), sort_keys=True) == before_history
     after = w.naming.data["settlements"]
     changed = sum(1 for k in before_names if before_names[k]["name"] != after[k]["name"])

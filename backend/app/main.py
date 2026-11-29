@@ -21,7 +21,8 @@ from worldgen import GENERATOR_VERSION
 from worldgen.config import PARAMETERS, WorldConfig
 from worldgen.culture.inspirations import INSPIRATION_GROUPS
 from worldgen.payload import build_payload
-from worldgen.pipeline import REGENERABLE, generate_world, needs_name_refresh, refresh, regenerate
+from worldgen.pipeline import (REGENERABLE, generate_world, missing_additive_stages, needs_name_refresh, refresh,
+                               regenerate)
 from worldgen.settings import SETTINGS
 
 from .llm import LLMError, build_fact_sheet, get_provider, validate
@@ -56,6 +57,11 @@ def _payload_bytes(world_id: str) -> bytes:
     if needs_name_refresh(world):
         # species named before names came from world languages: rename them in place, same seeds, nothing else moves
         world = refresh(world, ["naming", "narrative"])
+        store.save_world(world_id, world, _summary(world))
+    extra = missing_additive_stages(world)
+    if extra:
+        # stages added since this world was saved, which only add material (e.g. the news)
+        world = refresh(world, extra)
         store.save_world(world_id, world, _summary(world))
     data = json.dumps(build_payload(world, world_id, store.overrides(world_id)), separators=(",", ":")).encode()
     with _payload_lock:

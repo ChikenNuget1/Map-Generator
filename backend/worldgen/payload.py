@@ -151,6 +151,7 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         "priceHistory": hist.price_history,
         "economy": _economy(pres, N),
         "wildlife": _wildlife(world, N, X, ov),
+        "news": world.stages["news"].to_json() if "news" in world.stages else None,
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

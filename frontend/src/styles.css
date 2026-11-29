@@ -317,7 +317,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .stat-value { font-family: var(--serif); font-size: 19px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-value .link { font-family: var(--serif); }
 .stat-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule); margin: 18px -22px 0; padding: 0 16px; overflow-x: auto; position: sticky; top: 0; background: var(--surface); z-index: 2; scrollbar-width: none; }
+.tabs-bar { position: sticky; top: 0; z-index: 2; margin: 18px -22px 0; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.tabs { display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 36px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs-scroll { position: absolute; top: 0; bottom: 0; width: 40px; display: flex; align-items: center; border: none; padding: 0; cursor: pointer; color: var(--muted); }
+.tabs-scroll:hover { color: var(--ink); }
+.tabs-scroll.left { left: 0; justify-content: flex-start; padding-left: 8px; background: linear-gradient(to right, var(--surface) 55%, transparent); }
+.tabs-scroll.right { right: 0; justify-content: flex-end; padding-right: 8px; background: linear-gradient(to left, var(--surface) 55%, transparent); }
 .tabs button { border: none; background: none; padding: 10px 10px 9px; font-size: 14px; font-weight: 550; color: var(--muted); cursor: pointer; border-bottom: 2.5px solid transparent; white-space: nowrap; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
@@ -605,3 +611,30 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .entry-names .etymology { font-size: 13.5px; color: var(--ink-2); }
 .entry-names .etymology i, .entry-names .native i { font-family: var(--serif); font-size: 15px; color: var(--ink); }
 .entry-names .gloss { color: var(--muted); }
+
+/* ---------------------------------------------------------------- news */
+.news-feed { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.news-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.news-filters b { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; margin-left: 2px; }
+.news-card { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; background: var(--surface); margin: 8px 0; }
+.news-card.imp-3 { border-left: 3px solid var(--accent); }
+.news-card.cat-rumour, .news-card.cat-unverified { background: var(--surface-2); border-style: dashed; }
+.news-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.news-badge { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 11px; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--ink-2); }
+.news-badge.cat-official { color: var(--accent); }
+.news-badge.cat-rumour, .news-badge.cat-unverified { color: var(--tone-myth); }
+.news-headline { font-family: var(--serif); font-size: 17px; margin: 4px 0 2px; line-height: 1.3; }
+.news-body { margin: 0; font-size: 14px; color: var(--ink-2); }
+.news-source { margin-top: 6px; font-style: normal; }
+.news-source i, .news-headline i, .news-body i { font-family: var(--serif); }
+.news-truth { margin-top: 6px; font-size: 13.5px; }
+.news-truth summary { cursor: pointer; color: var(--link); font-size: 12.5px; font-weight: 600; }
+.news-truth > div { margin-top: 4px; }
+.truth-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #fff; }
+.truth-true { background: var(--tone-good); } .truth-false { background: var(--tone-critical); }
+.truth-exaggerated { background: var(--tone-warn); } .truth-unknown { background: var(--tone-tame); }
+:root[data-theme="dark"] .truth-badge { color: #111; }
+.news-group { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 0; }
+.news-filters .legend-toggle[aria-pressed="false"] { text-decoration: none; color: var(--ink-2); background: transparent; }
+.news-filters .legend-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }

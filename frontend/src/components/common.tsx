@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext, useId, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import Icon from "./icons";
 import type { Flag as FlagSpec, Kind, Selection } from "../types";
 import { TOKEN_RE, WorldIndex } from "../world";
@@ -115,6 +115,44 @@ export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; con
   const [active, setActive] = useState(initial && visible.some((t) => t.id === initial) ? initial : visible[0]?.id);
   const base = useId();
   const current = visible.find((t) => t.id === active) ?? visible[0];
+  const strip = useRef<HTMLDivElement>(null);
+  // which ends of the strip have tabs hidden past them
+  const [more, setMore] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = strip.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  }, []);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    // a mouse wheel scrolls the strip sideways while there are hidden tabs that way; otherwise the page scrolls
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth) return;
+      const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      if ((d < 0 && el.scrollLeft <= 0) || (d > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)) return;
+      e.preventDefault();
+      el.scrollLeft += d;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => { ro.disconnect(); el.removeEventListener("wheel", onWheel); };
+  }, [measure, visible.length]);
+  // keep the chosen tab in view (sideways only: the page itself must not jump)
+  useEffect(() => {
+    const el = strip.current, tab = document.getElementById(`${base}-tab-${current?.id}`);
+    if (!el || !tab) return;
+    const pad = 40, l = tab.offsetLeft - el.offsetLeft, r = l + tab.offsetWidth;
+    if (l - pad < el.scrollLeft) el.scrollTo({ left: Math.max(0, l - pad), behavior: "smooth" });
+    else if (r + pad > el.scrollLeft + el.clientWidth) el.scrollTo({ left: r + pad - el.clientWidth, behavior: "smooth" });
+  }, [base, current?.id]);
+  const page = (dir: 1 | -1) => {
+    const el = strip.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: "smooth" });
+  };
   const onKey = (e: React.KeyboardEvent, i: number) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
@@ -124,12 +162,16 @@ export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; con
   };
   return (
     <>
-      <div className="tabs" role="tablist">
-        {visible.map((t, i) => (
-          <button key={t.id} id={`${base}-tab-${t.id}`} role="tab" aria-selected={t.id === current?.id}
-            aria-controls={`${base}-panel`} tabIndex={t.id === current?.id ? 0 : -1}
-            onClick={() => setActive(t.id)} onKeyDown={(e) => onKey(e, i)}>{t.label}</button>
-        ))}
+      <div className={`tabs-bar${more.left ? " more-left" : ""}${more.right ? " more-right" : ""}`}>
+        <div className="tabs" role="tablist" ref={strip} onScroll={measure}>
+          {visible.map((t, i) => (
+            <button key={t.id} id={`${base}-tab-${t.id}`} role="tab" aria-selected={t.id === current?.id}
+              aria-controls={`${base}-panel`} tabIndex={t.id === current?.id ? 0 : -1}
+              onClick={() => setActive(t.id)} onKeyDown={(e) => onKey(e, i)}>{t.label}</button>
+          ))}
+        </div>
+        {more.left && <button type="button" className="tabs-scroll left" aria-label="Show earlier tabs" tabIndex={-1} onClick={() => page(-1)}><Icon name="chevronLeft" size={16} /></button>}
+        {more.right && <button type="button" className="tabs-scroll right" aria-label="Show more tabs" tabIndex={-1} onClick={() => page(1)}><Icon name="chevronRight" size={16} /></button>}
       </div>
       <div className="tab-panel" role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${current?.id}`}>
         {current?.content()}
