@@ -28,7 +28,8 @@ def test_items_are_well_formed_and_linked(any_world):
     sizes = {"country": len(hist.countries), "settlement": len(hist.settlements), "figure": len(hist.figures),
              "event": len(hist.events), "religion": len(hist.religions), "culture": len(hist.cultures),
              "feature": len(any_world.geography.features), "landmark": len(hist.landmarks), "dynasty": len(hist.dynasties),
-             "province": len(pres.provinces), "faction": len(pres.factions), "species": len(wl.species)}
+             "province": len(pres.provinces), "faction": len(pres.factions), "species": len(wl.species),
+             "person": len(any_world.society.people), "family": len(any_world.society.families)}
     for it in any_world.news.items:
         assert it["category"] in CATEGORIES and it["headline"] and it["body"] and it["source"]
         assert -40 <= it["days"] <= 60

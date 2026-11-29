@@ -67,7 +67,8 @@ def test_narrative_tokens_resolve(world):
              "event": len(h.events), "religion": len(h.religions), "culture": len(h.cultures),
              "feature": len(world.geography.features), "landmark": len(h.landmarks), "dynasty": len(h.dynasties),
              "province": len(world.present.provinces), "faction": len(world.present.factions),
-             "species": len(world.wildlife.species)}
+             "species": len(world.wildlife.species), "person": len(world.society.people),
+             "family": len(world.society.families)}
     texts = []
     for section in world.narrative.data.values():
         if isinstance(section, dict):

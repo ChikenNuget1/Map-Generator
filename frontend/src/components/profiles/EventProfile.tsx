@@ -57,6 +57,10 @@ export default function EventProfile({ e }: { e: WorldEvent }) {
   const d = e.data;
   const colour = eventColour(e.type);
   const OUTCOME: Record<string, string> = { victory: "Victory", annexation: "Annexation", white_peace: "No victor", dissolved: "Petered out" };
+  // a war touches the families whose members fought in its battles
+  const touched = [e.id, ...e.children];
+  const families = [...new Set(touched.flatMap((i) => idx.familiesAtEvent.get(i) || []))];
+  const people = [...new Set(touched.flatMap((i) => idx.peopleAtEvent.get(i) || []))];
   return (
     <div className="profile">
       <EntityHeader kind="event" id={e.id} name={heading} notes={e.notes} lore kindLabel={titleCase(e.type)}
@@ -97,6 +101,13 @@ export default function EventProfile({ e }: { e: WorldEvent }) {
           {e.causes.length > 0 && <><div className="chain-label">Because of</div><EventList events={e.causes.map((i) => idx.event(i))} /></>}
           {children.length > 0 && <><div className="chain-label">{e.type === "war" ? "Battles and peace" : "Within it"}</div><EventList events={children} /></>}
           {later.length > 0 && <><div className="chain-label">Which led to</div><EventList events={later} /></>}
+        </Section>
+      )}
+      {(families.length > 0 || people.length > 0) && (
+        <Section title="Families and people touched">
+          {families.length > 0 && <div className="reasons">{families.slice(0, 12).map((fid) => <span key={fid} className="reason"><EntityLink kind="family" id={fid} /></span>)}</div>}
+          {people.length > 0 && <ul className="list">{people.slice(0, 10).map((pid) => <li key={pid}><EntityLink kind="person" id={pid} />
+            <span className="muted small"> · {idx.person(pid)?.notable ? idx.person(pid)!.notable.replace(/_/g, " ") : "of " + idx.name("family", idx.person(pid)?.family ?? -1)}</span></li>)}</ul>}
         </Section>
       )}
       {consequences.length > 0 && (

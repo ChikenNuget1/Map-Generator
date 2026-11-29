@@ -76,7 +76,8 @@ def build_languages(cfg: WorldConfig, cul: Cultures, hist: History):
     return lang
 
 
-def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None) -> Names:
+def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None, soc=None,
+                   cit=None) -> Names:
     seed = cfg.stage_seed("naming")
     setting = get_setting(cfg.setting)
     cultures = hist.cultures or cul.cultures
@@ -450,8 +451,100 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
     if wl is not None:
         _species_names(wl, out, lang, hist, seed)
 
+    # ------------------------------------------------------------ people and families
+    if soc is not None:
+        _society_names(soc, out, lang, hist, seed, setting)
+
+    # ------------------------------------------------------------ city districts, places and streets
+    if cit is not None:
+        from .city_names import city_names
+        city_names(cit, out, lang, hist, seed, setting)
+
     out["calendar"] = {"abbr": hist.calendar, "epoch_event": 0 if hist.events else -1}
     return Names(data=dict(out))
+
+
+HOUSE_CONCEPTS = ["stone", "oak", "wolf", "eagle", "iron", "river", "hill", "gold", "silver", "sun", "star", "bear", "ash",
+                  "red", "white", "black", "tower", "hawk", "stag", "rose"]
+TRADE_CONCEPTS = ["gold", "ship", "salt", "silver", "bridge", "market", "cloth", "coin", "sea", "road", "spice", "wine"]
+LAND_CONCEPTS = ["hill", "brook", "stone", "oak", "ash", "field", "ford", "marsh", "well", "thorn", "meadow", "wood"]
+TRADE_WORD = {"smith": "iron", "weaver": "loom", "farmer": "field", "potter": "clay", "carpenter": "wood", "fisher": "fish",
+              "miller": "mill", "shepherd": "sheep", "ferryman": "ford", "merchant": "coin", "innkeeper": "hearth",
+              "healer": "herb", "priest": "temple", "harbourmaster": "harbor", "ship_captain": "ship", "mine_overseer": "ore",
+              "teacher": "book", "castellan": "tower", "caravan_master": "camel", "lighthouse_keeper": "light"}
+
+
+def _society_names(soc, out: dict, lang, hist, seed: int, setting) -> None:
+    """Family names in the families' own tongues (or the surname of the figure who founded them), and given names."""
+    used: set[tuple[int, str]] = set()
+    fam_out = out["families"]
+    figs = out["figures"]
+    modern = setting.era_at(hist.present_year, hist.present_year).tech not in ("ancient", "medieval", "early_modern", "post_collapse")
+    for fam in soc.families:
+        L = lang(fam["culture"])
+        rng = Rng(derive_seed(seed, "family", fam["id"]))
+        o = fam.get("origin") or {}
+        ety = None
+        founder_fig = soc.people[fam["founder"]]["figure"] if fam.get("founder", -1) >= 0 else -1
+        fig = o.get("figure", -1) if o.get("type") in ("kin", "ennobled", "office") else founder_fig
+        if fam["kind"] == "royal" and str(fam["dynasty"]) in out["dynasties"]:
+            d = out["dynasties"][str(fam["dynasty"])]
+            fam_out[str(fam["id"])] = {"name": d["name"], "display": d["display"], "etymology": None}
+            used.add((fam["culture"], d["name"]))
+            continue
+        if fig is not None and fig >= 0 and str(fig) in figs and figs[str(fig)].get("family"):
+            name = figs[str(fig)]["family"]
+            ety = {"figure": fig}
+        elif fam["kind"] == "noble" and fam["seat"] >= 0 and rng.random() < 0.35 and str(fam["seat"]) in out["settlements"]:
+            name = out["settlements"][str(fam["seat"])]["name"]
+            ety = {"seat": fam["seat"]}
+        else:
+            if fam["kind"] in ("noble", "political"):
+                concepts = rng.sample(HOUSE_CONCEPTS, 2)
+            elif fam["kind"] in ("merchant", "industrial"):
+                concepts = [rng.choice(TRADE_CONCEPTS), rng.choice(LAND_CONCEPTS + ["house"])]
+            else:
+                founder = soc.people[fam["founder"]] if fam.get("founder", -1) >= 0 else None
+                trade = TRADE_WORD.get((founder or {}).get("occupation", ""), None)
+                concepts = [trade or rng.choice(LAND_CONCEPTS), rng.choice(LAND_CONCEPTS)]
+                if concepts[0] == concepts[1]:
+                    concepts = concepts[:1]
+            name = L.compound(concepts)
+            tries = 0
+            while ((fam["culture"], name) in used or len(name) < 4) and tries < 6:
+                concepts = [rng.choice(HOUSE_CONCEPTS + LAND_CONCEPTS), concepts[-1]]
+                name = L.compound(concepts)
+                tries += 1
+            ety = {"culture": fam["culture"], "words": [L.morpheme(c) for c in concepts],
+                   "glosses": [GLOSS.get(c, c) for c in concepts]}
+        used.add((fam["culture"], name))
+        house = fam["kind"] in ("noble",) and (not modern or fam["status"] in ("reigning", "deposed"))
+        display = f"House {name}" if house else f"the {name} family"
+        fam_out[str(fam["id"])] = {"name": name, "display": display, "etymology": ety}
+    # given names: from the dynasty's pool for royals, otherwise in the person's own tongue
+    people_out = out["people"]
+    for p in soc.people:
+        if p["figure"] >= 0 and str(p["figure"]) in figs:
+            f = figs[str(p["figure"])]
+            people_out[str(p["id"])] = {"name": f["name"], "given": f["given"], "family_name": f.get("family", "")}
+            continue
+        rng = Rng(derive_seed(seed, "person", p["id"]))
+        L = lang(p["culture"])
+        fam = soc.families[p["family"]] if p["family"] >= 0 else None
+        pool = out["dynasties"].get(str(fam["dynasty"]), {}).get("pool") if fam and fam["kind"] == "royal" else None
+        if pool and rng.random() < 0.8:
+            given = pool[min(int(rng.paretovariate(1.3)) - 1, len(pool) - 1)]
+        else:
+            given = L.given_name(rng)
+        if p["sex"] == "f" and given[-1] not in "aeiouy" and rng.random() < 0.7:
+            given += L.vowels[0][0] if getattr(L, "vowels", None) else "a"
+        if fam is not None:
+            family_name = fam_out[str(fam["id"])]["name"]
+        else:
+            family_name = L.compound(rng.sample(LAND_CONCEPTS, 2))
+        royal = fam is not None and fam["kind"] == "royal"
+        people_out[str(p["id"])] = {"name": given if royal else f"{given} {family_name}", "given": given,
+                                    "family_name": family_name}
 
 
 PROVINCE_FORMS = {

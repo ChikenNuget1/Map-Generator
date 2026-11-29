@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from worldgen import GENERATOR_VERSION
 from worldgen.config import PARAMETERS, WorldConfig
 from worldgen.culture.inspirations import INSPIRATION_GROUPS
-from worldgen.payload import build_payload
+from worldgen.payload import build_payload, build_city
 from worldgen.pipeline import (REGENERABLE, generate_world, missing_additive_stages, needs_name_refresh, refresh,
                                regenerate)
 from worldgen.settings import SETTINGS
@@ -34,7 +34,7 @@ provider = get_provider()
 _payload_cache: dict[str, bytes] = {}
 _payload_lock = threading.Lock()
 ENTITY_KINDS = {"country", "settlement", "figure", "dynasty", "event", "landmark", "culture", "religion", "feature",
-                "province", "faction", "species"}
+                "province", "faction", "species", "person", "family"}
 
 app = FastAPI(title="Procedural Worldbuilding Engine", version=GENERATOR_VERSION)
 app.add_middleware(GZipMiddleware, minimum_size=2048)
@@ -45,6 +45,9 @@ def _summary(world) -> dict:
     return {"countries": pres.world.get("countries"), "settlements": pres.world.get("settlements"),
             "population": pres.world.get("population"), "present_year": pres.world.get("present_year"),
             "era": pres.world.get("era"), "calendar": world.history.calendar, "timings": world.timings}
+
+
+_world_cache: dict = {}
 
 
 def _payload_bytes(world_id: str) -> bytes:
@@ -66,6 +69,9 @@ def _payload_bytes(world_id: str) -> bytes:
     data = json.dumps(build_payload(world, world_id, store.overrides(world_id)), separators=(",", ":")).encode()
     with _payload_lock:
         _payload_cache[world_id] = data
+        _world_cache[world_id] = world
+        while len(_world_cache) > 2:
+            _world_cache.pop(next(iter(_world_cache)))
         while len(_payload_cache) > 4:
             _payload_cache.pop(next(iter(_payload_cache)))
     return data
@@ -74,6 +80,17 @@ def _payload_bytes(world_id: str) -> bytes:
 def _invalidate(world_id: str) -> None:
     with _payload_lock:
         _payload_cache.pop(world_id, None)
+        _world_cache.pop(world_id, None)
+
+
+def _world(world_id: str):
+    """The loaded (and upgraded) world, kept beside the payload cache for on-demand pieces such as city plans."""
+    with _payload_lock:
+        if world_id in _world_cache:
+            return _world_cache[world_id]
+    _payload_bytes(world_id)
+    with _payload_lock:
+        return _world_cache.get(world_id)
 
 
 # ----------------------------------------------------------------------- meta
@@ -131,6 +148,17 @@ def create_world(body: CreateWorld):
 @app.get("/api/worlds/{world_id}")
 def get_world(world_id: str):
     return Response(content=_payload_bytes(world_id), media_type="application/json")
+
+
+@app.get("/api/worlds/{world_id}/cities/{settlement_id}")
+def get_city(world_id: str, settlement_id: int):
+    world = _world(world_id)
+    if world is None:
+        raise HTTPException(404, "World not found")
+    city = build_city(world, settlement_id)
+    if city is None:
+        raise HTTPException(404, "No such town")
+    return city
 
 
 @app.delete("/api/worlds/{world_id}")

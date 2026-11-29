@@ -16,7 +16,7 @@ SIZES = {
 ASPECT = 0.5625  # height / width
 CLIMATES = {"cold": 56.0, "temperate": 40.0, "warm": 24.0}
 
-STAGES = ("geography", "resources", "cultures", "history", "present", "wildlife", "naming", "narrative", "news")
+STAGES = ("geography", "resources", "cultures", "history", "present", "wildlife", "society", "cities", "naming", "narrative", "news")
 
 
 @dataclass

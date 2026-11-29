@@ -4,10 +4,13 @@ import { regionColour } from "../../map/render";
 import { rgb } from "../../world";
 import { Chip, EntityLink, Facts, RichText, Section, Stat, StatGrid, useNav } from "../common";
 import EntityHeader from "./EntityHeader";
+import { KinFacts } from "./PeopleProfiles";
 import { EventList } from "./EventList";
 
 export function FigureProfile({ f }: { f: Figure }) {
   const { idx } = useNav();
+  const pid = idx.personOfFigure.get(f.id);
+  const person = pid !== undefined ? idx.person(pid) : undefined;
   const reigns = idx.p.entities.countries.flatMap((c) => c.rulers.filter((r) => r[0] === f.id).map((r) => ({ c, r })));
   const children = idx.p.entities.figures.filter((x) => x.parent === f.id);
   const age = (f.died ?? idx.p.presentYear) - f.born;
@@ -23,12 +26,22 @@ export function FigureProfile({ f }: { f: Figure }) {
         <Stat label={f.died !== null ? "Lived" : "Age"} icon="calendar" value={`${age} years`} sub={f.death_cause && f.death_cause !== "natural" ? f.death_cause : undefined} />
       </StatGrid>
       <p className="lead"><RichText text={f.text?.description} /></p>
-      <Facts rows={[
-        ["House", f.dynasty >= 0 ? <EntityLink kind="dynasty" id={f.dynasty} /> : null],
-        ["Parent", f.parent >= 0 ? <EntityLink kind="figure" id={f.parent} /> : null],
-        ["Children", children.length ? <>{children.map((x, i) => <span key={x.id}>{i ? ", " : ""}<EntityLink kind="figure" id={x.id} /></span>)}</> : null],
-        ["People", <EntityLink kind="culture" id={f.culture} />],
-      ]} />
+      {person ? <KinFacts p={person} /> : (
+        <Facts rows={[
+          ["House", f.dynasty >= 0 ? <EntityLink kind="dynasty" id={f.dynasty} /> : null],
+          ["Parent", f.parent >= 0 ? <EntityLink kind="figure" id={f.parent} /> : null],
+          ["Children", children.length ? <>{children.map((x, i) => <span key={x.id}>{i ? ", " : ""}<EntityLink kind="figure" id={x.id} /></span>)}</> : null],
+        ]} />
+      )}
+      <Facts rows={[["People", <EntityLink kind="culture" id={f.culture} />]]} />
+      {person && person.ties.length > 0 && (
+        <Section title="Relationships">
+          <ul className="list">{person.ties.map(([k, o, since, ev], i) => (
+            <li key={i}><span className="muted">{({ mentor: "Taught", student: "Learned from", rival: "Rival of", friend: "Friend of", patron: "Patron of", protégé: "Protégé of" } as Record<string, string>)[k] ?? k}</span>{" "}
+              <EntityLink kind="person" id={o} />{ev >= 0 && <span className="muted small"> · <EntityLink kind="event" id={ev} /></span>}</li>
+          ))}</ul>
+        </Section>
+      )}
       {Object.values(f.deeds).some(Boolean) && (
         <Section title="Deeds">
           <div className="reasons">{Object.entries(f.deeds).filter(([, v]) => v).map(([k, v]) => <span key={k} className="reason">{titleCase(k)} <b>{v}</b></span>)}</div>
@@ -58,6 +71,7 @@ export function DynastyProfile({ d }: { d: Dynasty }) {
         ["Rose through", d.origin_event >= 0 ? <EntityLink kind="event" id={d.origin_event} /> : null],
         ["People", <EntityLink kind="culture" id={d.culture} />],
         ["Members recorded", members.length],
+        ["Family tree", idx.familyOfDynasty.has(d.id) ? <EntityLink kind="family" id={idx.familyOfDynasty.get(d.id)!}>Genealogy, marriages and claims</EntityLink> : null],
       ]} />
       <Section title="Rulers of the house">
         <ol className="list rulers">{rulers.map(({ c, r }, i) => (

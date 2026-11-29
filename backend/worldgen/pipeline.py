@@ -1,7 +1,7 @@
 """Generation pipeline: stage DAG, seeds, persistence documents and regeneration.
 
-    geography → resources → cultures → history → present → wildlife
-                                          └──→ naming ──→ narrative (also reads present and wildlife)
+    geography → resources → cultures → history → present → wildlife → society
+                                          └──→ naming ──→ narrative ──→ news (all read present, wildlife and society)
 
 Each stage has its own seed (derived from the world seed, or overridden after a
 re-roll), so regenerating one stage leaves the random streams of every other stage
@@ -21,6 +21,8 @@ from .narrative import Narrative, generate_narrative
 from .present import Present, generate_present
 from .resources import Resources, generate_resources
 from .wildlife import Wildlife, generate_wildlife
+from .society import Society, generate_society
+from .cities import Cities, generate_cities
 from .news import News, generate_news
 from .rng import derive_seed
 
@@ -31,18 +33,22 @@ DEPENDS = {
     "history": ("geography", "resources", "cultures"),
     "present": ("geography", "resources", "cultures", "history"),
     "wildlife": ("geography", "resources", "cultures", "history", "present"),
-    "naming": ("geography", "cultures", "history", "present", "wildlife"),
-    "narrative": ("geography", "cultures", "history", "present", "wildlife", "naming"),
-    "news": ("geography", "cultures", "history", "present", "wildlife", "naming"),
+    "society": ("geography", "cultures", "history", "present"),
+    "cities": ("geography", "cultures", "history", "present", "society"),
+    "naming": ("geography", "cultures", "history", "present", "wildlife", "society", "cities"),
+    "narrative": ("geography", "cultures", "history", "present", "wildlife", "society", "cities", "naming"),
+    "news": ("geography", "cultures", "history", "present", "wildlife", "society", "naming"),
 }
 CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
-           "present": Present, "wildlife": Wildlife, "naming": Names, "narrative": Narrative, "news": News}
+           "present": Present, "wildlife": Wildlife, "society": Society, "cities": Cities, "naming": Names, "narrative": Narrative, "news": News}
 REGENERABLE = {
     "geography": "New geography (regenerates the whole world)",
     "resources": "Re-roll resources and settlement sites (and everything built on them)",
     "cultures": "Re-roll cultures and religions, then replay history",
     "history": "Replay history on the same land and peoples",
     "wildlife": "New wildlife: re-roll the animals and plants for the same land and history",
+    "society": "New people: re-roll families, notable citizens and migrations on the same history",
+    "cities": "New city plans: re-roll districts, places and streets on the same history",
     "naming": "New names only — structure, dates and borders stay identical",
     "news": "Fresh news: new headlines, rumours and reports from the same moment",
 }
@@ -70,14 +76,19 @@ def _run(stage: str, cfg: WorldConfig, st: dict):
         return generate_present(cfg, st["geography"], st["resources"], st["cultures"], st["history"])
     if stage == "wildlife":
         return generate_wildlife(cfg, st["geography"], st["resources"], st["cultures"], st["history"], st["present"])
+    if stage == "society":
+        return generate_society(cfg, st["geography"], st["cultures"], st["history"], st["present"])
+    if stage == "cities":
+        return generate_cities(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("society"))
     if stage == "naming":
-        return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"))
+        return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"),
+                              st.get("society"), st.get("cities"))
     if stage == "narrative":
         return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"],
-                                  st.get("wildlife"))
+                                  st.get("wildlife"), st.get("society"), st.get("cities"))
     if stage == "news":
         return generate_news(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"),
-                             st["naming"])
+                             st["naming"], st.get("society"))
     raise ValueError(stage)
 
 
@@ -126,7 +137,15 @@ def refresh(world: World, stages: list[str]) -> World:
 
 def missing_additive_stages(world: World) -> list[str]:
     """Stages added after a world was saved that only add new material (nothing else changes when they run)."""
-    return ["news"] if "news" not in world.stages and "naming" in world.stages else []
+    if "naming" not in world.stages:
+        return []
+    if "society" not in world.stages:
+        # people and families are new: name them, write about them and let the news mention them
+        return ["society", "cities", "naming", "narrative", "news"]
+    if "cities" not in world.stages:
+        # towns gain districts, places and streets: name and describe them
+        return ["cities", "naming", "narrative"]
+    return ["news"] if "news" not in world.stages else []
 
 
 def needs_name_refresh(world: World) -> bool:

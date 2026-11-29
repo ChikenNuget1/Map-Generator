@@ -46,6 +46,67 @@ def _wildlife(world, N: dict, X: dict, ov) -> dict | None:
     return {"species": species, "national": wl.national}
 
 
+PERSON_DROP = ("wants_children", "spouse_only", "line")
+# fields left out of the payload when they hold their default (the client fills them back in)
+PERSON_DEFAULTS = {"figure": -1, "family": -1, "death": "", "father": -1, "mother": -1, "spouses": [], "moves": [], "ties": [],
+                   "life": [], "title": "", "notable": "", "issue": 0, "died": None, "religion": -1, "faction": -1,
+                   "occupation": "", "ancestor": None}
+
+
+def _society(world, N: dict, X: dict, ov) -> dict | None:
+    soc = world.stages.get("society")
+    if soc is None:
+        return None
+    people = []
+    for p in soc.people:
+        d = {k: v for k, v in p.items() if k not in PERSON_DROP and (k not in PERSON_DEFAULTS or PERSON_DEFAULTS[k] != v)}
+        if d.get("birthplace") == p["home"]:
+            d.pop("birthplace")
+        if p.get("line"):
+            d["main_line"] = True
+        n = N.get("people", {}).get(str(p["id"]), {})
+        d["name"], d["given"] = n.get("name", ""), n.get("given", "")
+        if p["family"] < 0:
+            d["family_name"] = n.get("family_name", "")
+        bio = X.get("people", {}).get(str(p["id"]))
+        if bio:
+            d["text"] = bio
+        people.append(_merge(d, ov("person", p["id"])))
+    families = [_merge(dict(f), N.get("families", {}).get(str(f["id"])), {"text": X.get("families", {}).get(str(f["id"]), {})},
+                       ov("family", f["id"])) for f in soc.families]
+    return {"people": people, "families": families, "migrations": soc.migrations, "communities": soc.communities,
+            "demographics": soc.demographics, "classes": soc.classes,
+            "text": X.get("society", {})}
+
+
+def build_city(world: World, sid: int) -> dict | None:
+    """One town's districts, places, streets, history and plan with their names and prose (served on demand)."""
+    cit = world.stages.get("cities")
+    if cit is None or not (0 <= sid < len(cit.cities)):
+        return None
+    city = cit.cities[sid]
+    N = world.naming.data.get("cities", {}).get(str(sid), {})
+    X = world.narrative.data.get("cities", {}).get(str(sid), {})
+
+    def merged(items, names, texts, text_key="text"):
+        out = []
+        for i, it in enumerate(items):
+            d = dict(it)
+            if i < len(names):
+                d.update(names[i])
+            if i < len(texts):
+                d[text_key] = texts[i]
+            out.append(d)
+        return out
+
+    return {**{k: city[k] for k in ("settlement", "type", "layout", "traits", "size", "trend", "peak", "walls", "plan")},
+            "overview": X.get("overview", ""),
+            "districts": merged(city["districts"], N.get("districts", []), X.get("districts", [])),
+            "places": merged(city["places"], N.get("places", []), X.get("places", [])),
+            "streets": merged(city["streets"], N.get("streets", []), []),
+            "history": merged(city["history"], [], X.get("history", []))}
+
+
 def build_payload(world: World, world_id: str | None = None, overrides: dict | None = None) -> dict:
     cfg = world.config
     geo, res, cul, hist = world.geography, world.resources, world.cultures, world.history
@@ -53,6 +114,8 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
     mesh = geo.mesh
     N, X = names.data, nar.data
     overrides = overrides or {}
+
+    cities = world.stages.get("cities")
 
     def ov(kind: str, id_: int) -> dict:
         return overrides.get(f"{kind}:{id_}", {})
@@ -68,6 +131,10 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         d["x"], d["y"] = round(float(mesh.points[s.cell, 0]), 1), round(float(mesh.points[s.cell, 1]), 1)
         _merge(d, N.get("settlements", {}).get(str(s.id)), {"text": X["settlements"].get(str(s.id), {})},
                {"stats": pres.settlements.get(str(s.id), {})}, ov("settlement", s.id))
+        if cities is not None and s.id < len(cities.cities):
+            cc = cities.cities[s.id]
+            d["city"] = {"type": cc["type"], "layout": cc["layout"], "districts": len(cc["districts"]),
+                         "places": len(cc["places"]), "trend": cc["trend"]}
         settlements.append(d)
     figures = [_merge(dump(f), N.get("figures", {}).get(str(f.id)), {"text": X["figures"].get(str(f.id), {})},
                       ov("figure", f.id)) for f in hist.figures]
@@ -152,6 +219,7 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         "economy": _economy(pres, N),
         "wildlife": _wildlife(world, N, X, ov),
         "news": world.stages["news"].to_json() if "news" in world.stages else None,
+        "society": _society(world, N, X, ov),
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

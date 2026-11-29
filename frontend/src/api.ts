@@ -1,4 +1,4 @@
-import type { Meta, WorldListItem, WorldPayload } from "./types";
+import type { City, Meta, WorldListItem, WorldPayload } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -24,6 +24,7 @@ export const api = {
   create: (config: Record<string, unknown>) =>
     request<{ id: string; name: string; seed: number }>("/api/worlds", { method: "POST", body: JSON.stringify({ config }) }),
   load: (id: string) => request<WorldPayload>(`/api/worlds/${id}`),
+  city: (id: string, sid: number) => request<City>(`/api/worlds/${id}/cities/${sid}`),
   remove: (id: string) => request<{ deleted: string }>(`/api/worlds/${id}`, { method: "DELETE" }),
   regenerate: (id: string, stage: string) =>
     request<{ regenerated: string[] }>(`/api/worlds/${id}/regenerate`, { method: "POST", body: JSON.stringify({ stage }) }),

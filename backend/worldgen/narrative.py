@@ -861,7 +861,7 @@ class _Writer:
 
 
 def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres: Present,
-                       names: Names, wl=None) -> Narrative:
+                       names: Names, wl=None, soc=None, cit=None) -> Narrative:
     w = _Writer(cfg, geo, cul, hist, pres, names)
     data: dict[str, dict] = {"events": {}, "countries": {}, "settlements": {}, "cultures": {}, "religions": {},
                              "figures": {}, "features": {}, "tensions": [], "relations": []}
@@ -885,6 +885,12 @@ def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Hi
     data["factions"] = {str(fa["id"]): {"description": w.faction(fa)} for fa in pres.factions}
     if wl is not None:
         data["species"] = {str(sp["id"]): species_text(sp, w) for sp in wl.species}
+    if soc is not None:
+        from .society_text import society_text
+        data.update(society_text(soc, w, names))
+    if cit is not None:
+        from .city_text import city_text
+        data["cities"] = city_text(cit, w, names, soc)
     return Narrative(data=data)
 
 

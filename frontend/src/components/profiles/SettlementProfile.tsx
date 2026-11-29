@@ -5,6 +5,9 @@ import Icon from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EventList } from "./EventList";
 import { NewsCard } from "../news/NewsFeed";
+import { ClassBar } from "../people/CountryPeople";
+import { occupation } from "../people/labels";
+import { CITY_TYPE } from "../city/labels";
 
 const FACTOR_LABEL: Record<string, string> = {
   harbour: "Natural harbour", river_mouth: "River mouth", confluence: "River confluence", lakeshore: "Lakeshore",
@@ -13,7 +16,7 @@ const FACTOR_LABEL: Record<string, string> = {
 };
 
 export default function SettlementProfile({ s }: { s: Settlement }) {
-  const { idx, setYear } = useNav();
+  const { idx, setYear, openCity } = useNav();
   const st = s.stats || { tier: "" };
   const owner = s.owners[s.owners.length - 1][0];
   const ruined = s.ruined !== null;
@@ -24,9 +27,53 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
   const events = (idx.eventsAtSettlement.get(s.id) || []).map((i) => idx.event(i));
   const res = (g: string) => idx.p.resourceTypes[g]?.label ?? g;
   const news = (idx.p.news?.items || []).filter((it) => it.refs.some(([k, id]) => k === "settlement" && id === s.id)).slice(0, 4);
+  const soc = idx.p.society;
+  const notables = (idx.notablesAt.get(s.id) || []).map((i) => soc!.people[i]);
+  const families = (soc?.families || []).filter((f) => f.seat === s.id && !["extinct", "remembered"].includes(f.status)
+    && ["royal", "noble", "political", "merchant", "industrial"].includes(f.kind));
+  const demo = soc?.demographics.settlements[String(s.id)];
+  const labels = soc ? soc.demographics.countries[String(owner)]?.class_labels ?? soc.classes.labels : undefined;
+  const peopleTab = () => (
+    <>
+      {notables.length > 0 && (
+        <Section title="Notable townsfolk">
+          <ul className="list">{notables.map((p) => (
+            <li key={p.id}><EntityLink kind="person" id={p.id} /> <span className="muted small">{occupation(p.notable)}, {idx.p.presentYear - p.born}</span></li>
+          ))}</ul>
+        </Section>
+      )}
+      {families.length > 0 && (
+        <Section title="Families seated here">
+          <ul className="list">{families.map((f) => <li key={f.id}><EntityLink kind="family" id={f.id} /></li>)}</ul>
+        </Section>
+      )}
+      {demo && demo.communities.length > 0 && (
+        <Section title="Communities">
+          <ul className="list">{demo.communities.map(([cul, share, , since], i) => (
+            <li key={i}><EntityLink kind="culture" id={cul} form="adj" /> <span className="muted small">{Math.round(share * 100)}% · since {since}</span></li>
+          ))}</ul>
+        </Section>
+      )}
+      {demo && labels && (
+        <Section title="Townsfolk by class">
+          <ClassBar classes={demo.classes} labels={labels} />
+          <p className="muted small">About {Math.round(demo.literacy * 100)}% can read.</p>
+        </Section>
+      )}
+      {!notables.length && !families.length && !demo && <p className="muted">No one of note is recorded here.</p>}
+    </>
+  );
 
   const overview = () => (
     <>
+      {s.city && openCity && (
+        <button type="button" className="city-cta" onClick={() => openCity(s.id)}>
+          <Icon name="map" size={18} />
+          <span><b>{s.ruined !== null ? "Walk the ruins" : "Explore the town"}</b>
+            <span className="muted small">{CITY_TYPE[s.city.type] ?? "Town"} · {s.city.districts} {s.city.districts === 1 ? "district" : "districts"} · {s.city.places} places</span></span>
+          <Icon name="chevronRight" size={16} />
+        </button>
+      )}
       <p className="lead"><RichText text={s.text?.why} /></p>
       <p className="prose"><RichText text={s.text?.origin} /> <RichText text={s.text?.development} /></p>
       <Section title="Why here?">
@@ -136,6 +183,7 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
       <Tabs tabs={[
         { id: "overview", label: "Overview", content: overview },
         { id: "history", label: `History${events.length ? ` (${events.length})` : ""}`, content: historyTab },
+        { id: "people", label: `People${notables.length ? ` (${notables.length})` : ""}`, content: peopleTab, hidden: !soc || ruined },
         { id: "connections", label: "Connections", content: connections },
       ]} />
     </div>

@@ -1,6 +1,6 @@
 // Indexes over the payload: lookups, token resolution, historical ownership and
 // geometry helpers shared by the map and the profiles.
-import type { Country, Kind, Settlement, WorldEvent, WorldPayload } from "./types";
+import type { Country, Family, Kind, Person, Settlement, WorldEvent, WorldPayload } from "./types";
 import { tidyTerritory } from "./map/tidy";
 
 export const TOKEN_RE = /\[\[(\w+):(-?\d+)(?:\|(\w+))?\]\]/g;
@@ -14,6 +14,12 @@ export class WorldIndex {
   consequencesOf = new Map<number, number[]>();
   cellOfSettlement = new Map<number, number>();
   countryLabelCell = new Map<number, number>();
+  childrenOf = new Map<number, number[]>();
+  personOfFigure = new Map<number, number>();
+  familiesAtEvent = new Map<number, number[]>();
+  peopleAtEvent = new Map<number, number[]>();
+  notablesAt = new Map<number, number[]>();
+  familyOfDynasty = new Map<number, number>();
 
   constructor(p: WorldPayload) {
     this.p = p;
@@ -31,7 +37,36 @@ export class WorldIndex {
       for (const c of e.causes) this.push(this.consequencesOf, c, e.id);
     }
     for (const s of p.entities.settlements) this.cellOfSettlement.set(s.id, s.cell);
+    this.indexSociety();
     this.computeCountryLabels(m.territory);
+  }
+
+  /** Fill in the fields the payload leaves out at their defaults, and index kinship, events and towns. */
+  private indexSociety() {
+    const soc = this.p.society;
+    if (!soc) return;
+    const D: Partial<Person> = { figure: -1, family: -1, death: "", father: -1, mother: -1, title: "", notable: "", issue: 0,
+      died: null, religion: -1, faction: -1, occupation: "", main_line: false };
+    for (const p of soc.people) {
+      for (const k in D) if ((p as any)[k] === undefined) (p as any)[k] = (D as any)[k];
+      p.spouses ??= []; p.moves ??= []; p.ties ??= []; p.life ??= [];
+      if (p.birthplace === undefined) p.birthplace = p.home;
+      if (p.family_name === undefined && p.family >= 0) p.family_name = soc.families[p.family]?.name;
+      if (p.father >= 0) this.push(this.childrenOf, p.father, p.id);
+      if (p.mother >= 0) this.push(this.childrenOf, p.mother, p.id);
+      if (p.figure >= 0) this.personOfFigure.set(p.figure, p.id);
+      for (const l of p.life) if (l.event !== undefined && l.event >= 0) this.push(this.peopleAtEvent, l.event, p.id);
+      for (const mv of p.moves) if (mv[4] >= 0) this.push(this.peopleAtEvent, mv[4], p.id);
+      if (p.notable && p.died === null && p.home >= 0) this.push(this.notablesAt, p.home, p.id);
+    }
+    for (const kids of this.childrenOf.values()) kids.sort((a, b) => soc.people[a].born - soc.people[b].born);
+    for (const f of soc.families) {
+      if (f.dynasty >= 0) this.familyOfDynasty.set(f.dynasty, f.id);
+      const seen = new Set<number>();
+      for (const e of f.chronicle || []) {
+        if (e.event !== undefined && e.event >= 0 && !seen.has(e.event)) { seen.add(e.event); this.push(this.familiesAtEvent, e.event, f.id); }
+      }
+    }
   }
 
   private push<K>(map: Map<K, number[]>, key: K, v: number) {
@@ -53,12 +88,17 @@ export class WorldIndex {
   province = (id: number) => (this.p.entities.provinces || [])[id];
   faction = (id: number) => (this.p.entities.factions || [])[id];
   species = (id: number) => this.p.wildlife?.species[id];
+  person = (id: number): Person | undefined => this.p.society?.people[id];
+  family = (id: number): Family | undefined => this.p.society?.families[id];
+  children = (id: number) => (this.childrenOf.get(id) || []).map((c) => this.p.society!.people[c]);
 
   entity(kind: string, id: number): any {
     const E = this.p.entities as any;
     const plural: Record<string, string> = { country: "countries", dynasty: "dynasties" };
     if (kind === "province" || kind === "faction") return (E[kind + "s"] || [])[id];
     if (kind === "species") return this.p.wildlife?.species[id];
+    if (kind === "person") return this.p.society?.people[id];
+    if (kind === "family") return this.p.society?.families[id];
     const list = E[plural[kind] ?? kind + "s"];
     return list ? list[id] : undefined;
   }
@@ -69,7 +109,8 @@ export class WorldIndex {
     if (!e) return `${kind} ${id}`;
     if (form === "adj" && e.adjective) return e.adjective;
     if (kind === "event") return this.plain(e.name || e.title || `event ${id}`);
-    if (kind === "dynasty") return e.display || e.name;
+    if (kind === "dynasty" || kind === "family") return e.display || e.name;
+    if (kind === "person" && e.figure >= 0) return this.plain(this.figure(e.figure)?.name || e.name);
     return this.plain(e.name || `${kind} ${id}`);
   }
 

@@ -3,7 +3,7 @@
 
 export type Kind =
   | "country" | "settlement" | "figure" | "dynasty" | "event" | "landmark"
-  | "culture" | "religion" | "feature" | "province" | "faction" | "species";
+  | "culture" | "religion" | "feature" | "province" | "faction" | "species" | "person" | "family";
 
 export interface Ref { kind: string; id: number; role?: string }
 export interface Selection { kind: Kind | "world"; id: number }
@@ -53,6 +53,7 @@ export interface Settlement {
   ruin_event: number; ruin_reason: string; landmarks: number[];
   name: string; etymology?: { culture: number; concepts: string[]; glosses?: string[]; words?: string[]; new_of?: number };
   text: Record<string, string>; stats: SettlementStats; notes?: string;
+  city?: { type: string; layout: string; districts: number; places: number; trend: string };
 }
 
 export interface Figure {
@@ -219,6 +220,86 @@ export interface NewsItem {
 }
 export interface NewsOutlet { id: number; country: number; kind: string; settlement: number; native: string | null; gloss: string | null; label: string }
 
+// ------------------------------------------------------------ people and families
+export type SocialClass = "elite" | "clergy" | "merchant" | "artisan" | "worker" | "peasant";
+export interface LifeEvent { year: number; kind: string; event?: number; side?: string; killed?: boolean; age?: number; figure?: number }
+export interface Person {
+  id: number; figure: number; family: number; sex: "m" | "f"; born: number; died: number | null; death: string;
+  father: number; mother: number; spouses: [number, number, number][]; cls: SocialClass; occupation: string;
+  home: number; birthplace: number; culture: number; religion: number; country: number;
+  moves: [number, number, number, string, number, number][]; ties: [string, number, number, number][];
+  life: LifeEvent[]; title: string; notable: string; issue: number; main_line: boolean; faction: number;
+  ancestor?: boolean; name: string; given: string; family_name?: string; text?: { bio?: string }; notes?: string;
+}
+export interface ChronicleEntry {
+  year: number; kind: string; event?: number; person?: number; family?: number; side?: string; won?: boolean;
+  killed?: boolean; dead?: number[]; from?: number; to?: number; country?: number; landmark?: number; spouse?: number;
+  type?: string; figure?: number; firm?: number; outcome?: string; survived?: boolean;
+}
+export interface Family {
+  id: number; kind: "royal" | "noble" | "political" | "merchant" | "industrial" | "gentry" | "common";
+  dynasty: number; culture: number; religion: number; country: number; seat: number; founded: number; founder: number;
+  origin: { type?: string; event?: number; figure?: number; firm?: number; family?: number; person?: number };
+  members: number[]; head: number; status: string; ended: number | null; living: number;
+  rivals: { family: number; reason: string; event: number; since: number }[];
+  marriages: { family: number; year: number; event: number; a: number; b: number }[];
+  claims: { country: number; basis: string; event: number; since: number; claimant: number; faction?: number; holder?: number }[];
+  holdings: number[]; firm: number; faction: number; chronicle: ChronicleEntry[];
+  name: string; display: string; etymology: { culture?: number; words?: string[]; glosses?: string[]; figure?: number; seat?: number } | null;
+  text?: { summary?: string; chronicle?: string[] }; notes?: string;
+}
+export interface Migration {
+  id: number; kind: string; from_settlement: number; to_settlement: number; from_country: number; to_country: number;
+  culture: number; religion: number; people: number; year: number; end_year: number; event: number;
+  status: "historic" | "ongoing"; family?: number; from_province?: number;
+}
+export interface Community { id: number; settlement: number; culture: number; religion: number; share: number; since: number; migrations: number[] }
+export interface CountryDemographics {
+  classes: [SocialClass, number][]; class_labels: Record<SocialClass, string>;
+  occupations: [string, number, SocialClass][]; literacy: number; literacy_by_class: Record<SocialClass, number>;
+  ethnic: [number, number][]; religions: [number, number][]; urban_share: number;
+  immigrants_60y: number; emigrants_60y: number; net_migration: number;
+  pyramid: [string, number, number][]; median_age: number; under_15: number; over_65: number; dependency: number;
+  life_expectancy: number; birth_rate: number; death_rate: number; growth: number; sex_ratio: number;
+  pyramid_notes: { age: number; kind: "births" | "deaths" | "war"; event: number; size: number }[];
+}
+export interface Society {
+  people: Person[]; families: Family[]; migrations: Migration[]; communities: Community[];
+  demographics: {
+    countries: Record<string, CountryDemographics>;
+    settlements: Record<string, { classes: [SocialClass, number][]; communities: [number, number, number, number][]; literacy: number }>;
+    world: { classes: [SocialClass, number][] };
+  };
+  classes: { labels: Record<SocialClass, string>; keys: SocialClass[] };
+  text?: { countries?: Record<string, string> };
+}
+
+// ------------------------------------------------------------ cities (served on demand)
+export interface CityDistrict {
+  id: number; kind: string; founded: number; status: string; wealth: number; population: number;
+  classes: [SocialClass, number][]; housing: string; mixed?: string; culture: number; religion: number; share?: number;
+  cause: { type?: string; event?: number; resource?: string; landmark?: number; figure?: number; migration?: number; kind?: string };
+  decline: { year: number; reason: string; event?: number; resource?: string; to?: number } | null;
+  revival: { year: number; reason: string } | null; events: number[]; residents?: number[]; rebuilt?: number;
+  disaster?: { year: number; deaths: number }; ring: number; angle: number;
+  name: string; native: string | null; gloss: string | null; text: string;
+}
+export interface CityPlace {
+  id: number; category: "landmark" | "facility" | "business" | "residence" | "memorial"; kind: string; district: number;
+  founded: number; status: string; closed: number | null; landmark?: number; event?: number; figure?: number; person?: number;
+  family?: number; firm?: number; converted?: string; xy?: [number, number]; name: string; gloss?: string; text: string;
+  cause?: { event?: number; after?: string };
+}
+export interface CityStreet { id: number; kind: string; district: number; named: number; namesake: { type: string; id?: number }; name: string; gloss?: string }
+export interface CityHistory { year: number; kind: string; event?: number; district?: number; place?: number; text: string }
+export interface City {
+  settlement: number; type: string; layout: string; traits: string[]; size: number; trend: string; peak: [number, number];
+  walls: { built: number; status: string; demolished?: number; breached: number[] } | null;
+  plan: { r: number; districts: number[][]; land: number[]; sea?: number[]; water: string | null; km: number;
+    river?: { points: number[]; width: number }; roads: { to: number; angle: number; rail: boolean }[]; walls?: number[]; shore?: [number, number] };
+  overview: string; districts: CityDistrict[]; places: CityPlace[]; streets: CityStreet[]; history: CityHistory[];
+}
+
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
   eras: Era[]; world: Record<string, any>; setting: { key: string; label: string; tiers: string[] };
@@ -236,6 +317,7 @@ export interface WorldPayload {
   economy?: Economy | null;
   wildlife?: Wildlife | null;
   news?: { items: NewsItem[]; outlets: NewsOutlet[] } | null;
+  society?: Society | null;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];

@@ -79,7 +79,7 @@ def _contains(runs, cell: int) -> bool:
     return False
 
 
-def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres, wl, names: Names) -> News:
+def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres, wl, names: Names, soc=None) -> News:
     rng = Rng(cfg.stage_seed("news"))
     setting = get_setting(cfg.setting)
     T = hist.present_year
@@ -180,6 +180,12 @@ def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History
     for f in hist.figures:
         if f.died is None and "heir" in f.roles and str(f.polity) in pres.countries:
             heirs[f.polity].append(f)
+    # with people and families known, the heir is the monarch's eldest living child
+    heir_person: dict[int, dict] = {}
+    if soc is not None:
+        for p in soc.people:
+            if p["title"] == "heir" and p["country"] in alive:
+                heir_person[p["country"]] = p
 
     def towns_of(cid):
         return [s for s in pres.countries[str(cid)]["settlements"] if S[s].ruined is None]
@@ -219,7 +225,12 @@ def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History
                 bodies = [f"{official_source(cid).capitalize()} announces that {fig} has taken office as {title} of {tok('country', cid)}.",
                           f"In {tok('settlement', cap)}, {fig} swore the oath of office before the assembled officials."]
             add(cid, "official", r.choice(heads), r.choice(bodies), [["figure", ruler]], 3, days=r.randint(5, 60), topic="accession")
-        if heirs.get(cid) and age >= 55:
+        if cid in heir_person and age >= 55:
+            h = heir_person[cid]
+            add(cid, "official", f"{tok('person', h['id'])} confirmed as heir", f"The succession is settled on {tok('person', h['id'])}, "
+                f"{'eldest daughter' if h['sex'] == 'f' else 'eldest son'} of {tok('figure', ruler)}.",
+                [["person", h["id"]], ["figure", ruler]], 2)
+        elif heirs.get(cid) and age >= 55 and soc is None:
             h = max(heirs[cid], key=lambda f: -f.born)
             add(cid, "official", f"{tok('figure', h.id)} named heir", f"The succession is settled on {tok('figure', h.id)}, "
                 f"who will follow {tok('figure', ruler)}.", [["figure", h.id], ["figure", ruler]], 2)
@@ -528,7 +539,8 @@ def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History
                           f"Servants whisper that {tok('figure', ruler)}, now {age}, can barely climb the stairs."]), [["figure", ruler]], 2,
                 source=court, truth="true" if sick else "false",
                 note=(f"{tok('figure', ruler)} is {age}: the illness is real." if sick else f"{tok('figure', ruler)} is {age} and in fair health; the absence is a hunting trip."), r=r)
-        if not heirs.get(cid) and C[cid].governments[-1][0] in ("feudal_monarchy", "absolute_monarchy", "empire", "principality", "constitutional_monarchy"):
+        if not heirs.get(cid) and cid not in heir_person \
+                and C[cid].governments[-1][0] in ("feudal_monarchy", "absolute_monarchy", "empire", "principality", "constitutional_monarchy"):
             add(cid, "rumour", "Who will inherit?", f"With no heir named, the great families of {tok('country', cid)} are said to be choosing sides.",
                 [["figure", ruler]], 2, source=court, truth="true", note="There is indeed no recorded heir; a succession crisis is plausible.", r=r)
         for f_ in (st.get("factions") or []):
@@ -615,6 +627,10 @@ def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History
                     note=(f"Scholars have never confirmed the {tok('species', sp['id'])}." if sp["status"] == "UNC"
                           else f"The {tok('species', sp['id'])} does live here, though very few remain."), r=r)
 
+    # ------------------------------------------------------------ people and families in the news
+    if soc is not None:
+        _society_news(soc, hist, pres, alive, add, rng, T, tech)
+
     # every nation hears something of each kind: routine but grounded stories fill any gap
     have = defaultdict(set)
     for it in items:
@@ -677,3 +693,110 @@ def generate_news(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History
 
 def _share(v: float, total: float) -> str:
     return f"{round(100 * v / max(1, total))}%"
+
+
+NOTABLE_STORY = {
+    "innkeeper": ("{p} marks {n} years behind the bar", "Regulars of the inn in {t} drank to {p}, who has kept it for {n} years."),
+    "harbourmaster": ("Harbourmaster {p} warns of silting", "{p} says the harbour of {t} will need dredging before the autumn fleets."),
+    "priest": ("{p} preaches to a packed temple", "Crowds in {t} came to hear {p}, whose sermons are the talk of the town."),
+    "guild_master": ("Guild master {p} raises dues", "Members of the guild in {t} grumble at the new dues set by {p}."),
+    "union_leader": ("{p} threatens a strike", "Workers in {t} will down tools unless wages rise, says {p}."),
+    "factory_owner": ("{p} opens a new works", "{p} has opened a larger works in {t}, hiring hundreds."),
+    "mayor": ("{p} promises new paving", "{p} told the council of {t} that the main streets will be paved by spring."),
+    "healer": ("{p} praised for tireless work", "In {t}, {p} has been seeing the sick day and night during a spell of fever."),
+    "professor": ("{p} publishes a new treatise", "Scholars in {t} are arguing over the latest work of {p}."),
+    "editor": ("Editor {p} summoned by officials", "{p}, who runs a paper in {t}, was questioned about a critical article."),
+    "ship_captain": ("Captain {p} back from a long voyage", "{p} has returned to {t} with a hold full of foreign goods and stories."),
+    "mine_overseer": ("New seam found under {t}", "{p}, who oversees the mines of {t}, says the find will keep the pits busy for years."),
+    "teacher": ("{p} opens a school for the poor", "Children of {t} who cannot pay will be taught by {p} for free."),
+    "merchant": ("{p} wins a rich contract", "The merchant {p} of {t} will supply the garrison for the coming year."),
+    "castellan": ("{p} inspects the walls", "{p}, commander of the fortress at {t}, has ordered repairs to the gatehouse."),
+    "judge": ("Judge {p} hands down a famous verdict", "The ruling by {p} in {t} has divided opinion across the land."),
+    "minister": ("Minister {p} under fire", "Critics in {t} blame {p} for the price of bread."),
+}
+
+
+def _society_news(soc, hist, pres, alive, add, rng, T, tech) -> None:
+    people, fams = soc.people, soc.families
+    by_country: dict[int, list] = defaultdict(list)
+    for p in people:
+        if p["died"] is None and p["country"] in alive:
+            by_country[p["country"]].append(p)
+    fam_by_country: dict[int, list] = defaultdict(list)
+    for f in fams:
+        if f["status"] != "extinct" and f["country"] in alive:
+            fam_by_country[f["country"]].append(f)
+    for cid in alive:
+        r = rng.child("society", cid)
+        st = pres.countries[str(cid)]
+        living = by_country.get(cid, [])
+        # a birth in the reigning house
+        royal_babies = [p for p in living if p["born"] >= T - 1 and p["family"] >= 0 and fams[p["family"]]["kind"] == "royal"
+                        and fams[p["family"]]["status"] == "reigning"]
+        if royal_babies:
+            b = royal_babies[0]
+            par = b["father"] if b["father"] >= 0 else b["mother"]
+            add(cid, "official", f"A {'daughter' if b['sex'] == 'f' else 'son'} for {tok('person', par)}",
+                f"{tok('person', b['id'])} was born to {tok('person', par)} of {tok('family', b['family'])}; the bells will ring for three days.",
+                [["person", b["id"]], ["family", b["family"]]], 2, days=r.randint(1, 40), topic="royal birth")
+        # weddings of the great families
+        wed = [(p, s_, y, e) for p in living for s_, y, e in p["spouses"] if y >= T - 1 and p["family"] >= 0
+               and fams[p["family"]]["kind"] in ("royal", "noble", "merchant", "industrial", "political") and p["id"] < s_]
+        if wed:
+            p, s_, y, e = wed[0]
+            q = people[s_]
+            add(cid, "cultural", f"Wedding of the season: {tok('person', p['id'])} and {tok('person', q['id'])}",
+                f"{tok('family', p['family'])}" + (f" and {tok('family', q['family'])}" if q["family"] >= 0 else "")
+                + " celebrate the match" + (f", which seals {tok('event', e)}" if e >= 0 else "") + ".",
+                [["person", p["id"]], ["person", q["id"]]], 2, days=-r.randint(0, 20), topic="wedding")
+        # a notable citizen in the local news
+        notables = [p for p in living if p["notable"] in NOTABLE_STORY]
+        if notables and r.random() < 0.75:
+            p = r.choice(notables)
+            head, body = NOTABLE_STORY[p["notable"]]
+            n = max(5, min(40, (T - p["born"]) - 25))
+            fmt = {"p": tok("person", p["id"]), "t": tok("settlement", p["home"]), "n": n}
+            add(cid, "local", head.format(**fmt), body.format(**fmt), [["person", p["id"]], ["settlement", p["home"]]], 1, topic="townsfolk")
+        # feuds between the great houses
+        houses = fam_by_country.get(cid, [])
+        feud = next(((f, x) for f in houses for x in f["rivals"] if fams[x["family"]]["status"] != "extinct"
+                     and fams[x["family"]]["country"] == cid and f["id"] < x["family"]), None)
+        if feud and r.random() < 0.8:
+            f, x = feud
+            g = fams[x["family"]]
+            why = {"civil_war": f"they took opposite sides in {tok('event', x['event'])}" if x["event"] >= 0 else "an old civil war",
+                   "throne": "one house took the throne the other lost", "trade": "they fight over the same trade",
+                   "lost_seat": "one lost its seat to the other's state"}.get(x["reason"], "old grievances")
+            add(cid, "rumour", r.choice([f"Bad blood between {tok('family', f['id'])} and {tok('family', g['id'])}",
+                                         f"Swords drawn at a feast?"]),
+                f"Guests say members of {tok('family', f['id'])} and {tok('family', g['id'])} nearly came to blows at a banquet.",
+                [["family", f["id"]], ["family", g["id"]]], 2, truth="exaggerated",
+                note=f"The rivalry is real ({why}), but no blows were struck.", r=r, topic="feud")
+        # a pretender abroad or at home
+        claim = next(((f, c) for f in fams for c in f["claims"] if c["country"] == cid and c.get("claimant", -1) >= 0
+                      and people[c["claimant"]]["died"] is None), None)
+        if claim and r.random() < 0.85:
+            f, c = claim
+            pr = c["claimant"]
+            truth = "true" if c.get("faction", -1) >= 0 and st["stability"] < 45 else "unknown" if c.get("faction", -1) >= 0 else "false"
+            add(cid, "rumour", f"Is {tok('person', pr)} planning a return?",
+                f"Talk is that {tok('person', pr)} of {tok('family', f['id'])}, heir of the old rulers, has been meeting friends of the cause.",
+                [["person", pr], ["family", f["id"]]], 2, truth=truth,
+                note={"true": f"Stability is {st['stability']}/100 and the monarchists are organised: a bid is being prepared.",
+                      "unknown": "The monarchists exist, but nothing in the record shows a plan; use it as you like.",
+                      "false": f"{tok('person', pr)} has no faction behind them and lives quietly."}[truth], r=r, topic="pretender")
+    # refugees and emigrants
+    for m in soc.migrations:
+        if m["status"] != "ongoing" or m["to_country"] not in alive or m["from_country"] not in alive:
+            continue
+        r = rng.child("migration", m["id"])
+        yearly = max(10, m["people"] // max(1, m["end_year"] - m["year"] or 1))
+        if m["kind"] == "war_refugees" and r.random() < 0.9:
+            add(m["to_country"], "international", f"Refugees from {tok('country', m['from_country'])} reach {tok('settlement', m['to_settlement'])}",
+                f"Families fleeing the fighting in {tok('country', m['from_country'])} are camped outside {tok('settlement', m['to_settlement'])}; "
+                f"officials count about {yearly:,} a year.", [["country", m["from_country"]], ["settlement", m["to_settlement"]]], 2,
+                topic="refugees")
+        elif m["kind"] == "economic" and r.random() < 0.35:
+            add(m["from_country"], "economic", f"The young leave for {tok('country', m['to_country'])}",
+                f"Some {yearly:,} people a year now seek work in {tok('country', m['to_country'])}, where wages are higher.",
+                [["country", m["to_country"]]], 1, topic="emigration")
