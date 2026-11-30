@@ -396,6 +396,20 @@ class _Writer:
                    "exchange": f"In an exchange of claims, {tok('country', giver)} handed over"}.get(d.get("terms"), f"{tok('country', giver)} ceded")
             cut = ("an enclave wholly surrounded by" if d.get("enclave") else "land cut off from the rest of its territory and bordering")
             return f"{how} {places}, {cut} {tok('country', taker)}, to {tok('country', taker)}."
+        if t == "culture_emerged" and d.get("reason") in ("fusion", "creole"):
+            new, parent, other = d.get("culture", 0), d.get("parent", 0), d.get("secondary", 0)
+            n = len(d.get("settlements", []))
+            if d["reason"] == "creole":
+                out = (f"Generations after the {tok('culture', parent)} settled {s}, the colonists and their {tok('culture', other)} "
+                       f"neighbours had married, traded and worshipped together for so long that the people of {s} and {n - 1} other "
+                       f"town{'s' if n != 2 else ''} had become a new people: the {tok('culture', new)}, speaking a creole tongue "
+                       f"that borrows freely from both.")
+            else:
+                out = (f"After generations under the rule of {tok('country', c[0]) if c else 'foreign lords'}, the "
+                       f"{tok('culture', parent)} of {s} and {n - 1} other town{'s' if n != 2 else ''} had absorbed so much of their "
+                       f"{tok('culture', other)} rulers' ways and words that they had become a people of their own: the "
+                       f"{tok('culture', new)}.")
+            return out
         if t == "culture_emerged":
             new, parent = d.get("culture", 0), d.get("parent", 0)
             n = len(d.get("settlements", []))
@@ -661,7 +675,11 @@ class _Writer:
         landmass = self.geo.landmass[c.hearth]
         hearth_s = next((s.id for s in self.hist.settlements if s.cell == c.hearth), None)
         lineage = ""
-        if c.parent >= 0:
+        if c.parent >= 0 and getattr(c, "secondary", -1) >= 0:
+            lineage = (f"The {tok('culture', c.id)} were born in {self.year(c.founded)} from the meeting of the {tok('culture', c.parent)} "
+                       f"and the {tok('culture', c.secondary)}" + (f" ({tok('event', c.origin_event)})" if c.origin_event >= 0 else "")
+                       + "; their language borrows from both. ")
+        elif c.parent >= 0:
             lineage = (f"The {tok('culture', c.id)} descend from the {tok('culture', c.parent)}, from whom they separated "
                        f"in {self.year(c.founded)}" + (f" ({tok('event', c.origin_event)})" if c.origin_event >= 0 else "") + ". ")
         out = lineage + (f"The {tok('culture', c.id)} are {article(c.traits[0])} {listing(c.traits)} people whose homeland lies around "
@@ -861,7 +879,7 @@ class _Writer:
 
 
 def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres: Present,
-                       names: Names, wl=None, soc=None, cit=None) -> Narrative:
+                       names: Names, wl=None, soc=None, cit=None, her=None) -> Narrative:
     w = _Writer(cfg, geo, cul, hist, pres, names)
     data: dict[str, dict] = {"events": {}, "countries": {}, "settlements": {}, "cultures": {}, "religions": {},
                              "figures": {}, "features": {}, "tensions": [], "relations": []}
@@ -888,6 +906,9 @@ def generate_narrative(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Hi
     if soc is not None:
         from .society_text import society_text
         data.update(society_text(soc, w, names))
+    if her is not None:
+        from .heritage_text import heritage_text
+        data["heritage"] = heritage_text(her, w, names)
     if cit is not None:
         from .city_text import city_text
         data["cities"] = city_text(cit, w, names, soc)

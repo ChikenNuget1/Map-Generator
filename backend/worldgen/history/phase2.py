@@ -93,6 +93,85 @@ def cultural_drift(e: "HistoryEngine", year: int) -> None:
         return
 
 
+def cultural_fusion(e: "HistoryEngine", year: int) -> None:
+    """New peoples born of long contact: a people ruled for generations by another state's people blend into a third,
+    and colonists who live among natives become a creole people. Each fusion speaks a language that borrows from both."""
+    fusions = sum(1 for c in e.cultures if c.secondary >= 0)
+    if fusions >= max(1, e.base_culture_count // 3) or len(e.cultures) - e.base_culture_count >= e.base_culture_count:
+        return
+    r = e.rng.child("fusion", year)
+    cands = []
+    # under foreign rule: at least three towns of one people held by a state of another for 150 years or more
+    for pid in e.alive_ids():
+        ps = e.ps[pid]
+        groups: dict[int, list] = {}
+        for sid in sorted(ps.settlements):
+            s = e.settlements[sid]
+            if s.ruined is None and s.culture != ps.culture and year - s.owners[-1][1] >= 150:
+                groups.setdefault(s.culture, []).append(s)
+        for local, members in sorted(groups.items()):
+            key = ("fusion", local, ps.culture)
+            if len(members) >= 3 and key not in e.daughter_keys:
+                cands.append((0.12, "fusion", e.cultures[local], e.cultures[ps.culture], members, key, pid))
+    # creoles: colonists' towns overseas, next to the natives' towns, for 120 years or more
+    by_land: dict[tuple, list] = {}
+    for s in e.settlements:
+        if s.ruined is None and s.founding_reason in ("overseas_colony", "overseas_settlement") and year - s.founded >= 120:
+            by_land.setdefault((s.culture, int(e.geo.landmass[s.cell])), []).append(s)
+    for (colonist, lm), members in sorted(by_land.items()):
+        natives = {e.settlements[o].culture for s in members for o in e.adj.get(s.id, {})
+                   if e.settlements[o].ruined is None and e.settlements[o].culture != colonist
+                   and e.settlements[o].founding_reason not in ("overseas_colony", "overseas_settlement")}
+        if not natives or len(members) < 3:
+            continue
+        native = min(natives)
+        key = ("creole", colonist, native, lm)
+        if key not in e.daughter_keys:
+            cands.append((0.18, "creole", e.cultures[colonist], e.cultures[native], members, key, -1))
+    for p, reason, parent, other, members, key, pid in cands:
+        if r.random() < p:
+            _fuse(e, parent, other, members, year, reason, key, pid)
+            return
+
+
+def _fuse(e: "HistoryEngine", parent: Culture, other: Culture, members: list, year: int, reason: str, key, polity: int) -> None:
+    r = e.rng.child("fuse", year, parent.id, other.id)
+    seat = max(members, key=lambda s: s.population)
+    env = _environment(e.geo, e.res, seat.cell)
+    traits = r.sample(parent.traits, min(2, len(parent.traits)))
+    traits += [t for t in other.traits if t not in traits][:1]
+    a, b = parent.inspirations[0][0], other.inspirations[0][0]
+    inspirations = [[a, 0.6], [b, 0.4]] if a != b else [list(x) for x in parent.inspirations]
+    arch = parent.architecture[:2] + [x for x in other.architecture if x not in parent.architecture][:1]
+    known = {t["text"] for t in parent.traditions}
+    traditions = parent.traditions[:2] + [t for t in other.traditions if t["text"] not in known][:1]
+    staples = list(dict.fromkeys(parent.staples[:2] + other.staples[:2]))[:4]
+    religions = sorted({s.religion for s in members})
+    religion = max(religions, key=lambda rl: sum(1 for s in members if s.religion == rl))
+    cid = len(e.cultures)
+    culture = Culture(id=cid, hearth=seat.cell, landmass=int(e.geo.landmass[seat.cell]), inspirations=inspirations,
+                      traits=traits, architecture=arch, materials=_materials(env), traditions=traditions, staples=staples,
+                      religion=religion, proto=parent.proto, environment=env, parent=parent.id, founded=year,
+                      secondary=other.id)
+    parts = [ref("culture", cid, "new people"), ref("culture", parent.id, "parent people"), ref("culture", other.id, "parent people")]
+    if polity >= 0:
+        parts.append(ref("country", polity, "rulers"))
+    causes = sorted({s.owners[-1][2] for s in members if s.owners[-1][2] >= 0})[:2]
+    if not causes and seat.founding_event >= 0:
+        causes = [seat.founding_event]
+    ev = e.event("culture_emerged", year, participants=parts, location=ref("settlement", seat.id), causes=causes,
+                 importance=3, data={"reason": reason, "settlements": [s.id for s in members], "culture": cid,
+                                     "parent": parent.id, "secondary": other.id})
+    culture.origin_event = ev.id
+    e.cultures.append(culture)
+    for s in members:
+        s.culture = cid
+    rel = e.religions[religion]
+    if cid not in rel.cultures:
+        rel.cultures.append(cid)
+    e.daughter_keys.add(key)
+
+
 def _emerge(e: "HistoryEngine", parent: Culture, members: list, year: int, causes, reason: str, key, polity: int = -1):
     rng = e.rng
     seat = max(members, key=lambda s: s.population)

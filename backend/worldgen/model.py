@@ -62,6 +62,7 @@ class Culture:
     parent: int = -1           # culture this one descends from (daughter cultures)
     founded: int | None = None  # year a daughter culture emerged
     origin_event: int = -1
+    secondary: int = -1        # second parent of a fusion people (the rulers, or the natives of a colony)
 
 
 @dataclass

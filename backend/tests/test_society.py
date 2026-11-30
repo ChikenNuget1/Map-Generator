@@ -185,7 +185,7 @@ def test_adding_people_keeps_every_other_name(world):
 def test_old_worlds_get_their_people(world):
     from worldgen.pipeline import World
     old = World(config=world.config, stages={k: v for k, v in world.stages.items() if k not in ("society", "news")})
-    assert missing_additive_stages(old) == ["society", "cities", "naming", "narrative", "news"]
+    assert missing_additive_stages(old) == ["society", "heritage", "cities", "naming", "narrative", "news"]
 
 
 def test_society_in_the_payload(modern_world):

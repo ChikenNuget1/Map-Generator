@@ -65,7 +65,9 @@ def build_languages(cfg: WorldConfig, cul: Cultures, hist: History):
     langs: dict[int, Language] = {}
     for c in cultures:   # parents always precede their daughter cultures
         if c.parent >= 0 and c.parent in langs:
-            langs[c.id] = Language(c.inspirations, derive_seed(seed, "lang", c.id), proto=langs[c.parent], daughter=True)
+            donor = langs.get(getattr(c, "secondary", -1))
+            langs[c.id] = Language(c.inspirations, derive_seed(seed, "lang", c.id), proto=langs[c.parent], daughter=True,
+                                   donor=donor)
             continue
         if c.proto not in protos:
             protos[c.proto] = Language(c.inspirations, derive_seed(seed, "proto", c.proto))
@@ -77,7 +79,7 @@ def build_languages(cfg: WorldConfig, cul: Cultures, hist: History):
 
 
 def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None, soc=None,
-                   cit=None) -> Names:
+                   cit=None, her=None) -> Names:
     seed = cfg.stage_seed("naming")
     setting = get_setting(cfg.setting)
     cultures = hist.cultures or cul.cultures
@@ -102,7 +104,7 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
         out["languages"][str(c.id)] = {
             "name": adj, "family": c.proto, "inspirations": c.inspirations, "head_first": L.head_first,
             "words": {k: L.morpheme(k) for k in sample},
-            "sound_changes": L.describe_changes(), "parent": c.parent,
+            "sound_changes": L.describe_changes(), "parent": c.parent, "donor": getattr(c, "secondary", -1),
         }
 
     # ------------------------------------------------------------ settlements
@@ -454,6 +456,11 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
     # ------------------------------------------------------------ people and families
     if soc is not None:
         _society_names(soc, out, lang, hist, seed, setting)
+
+    # ------------------------------------------------------------ traditions, in every language that keeps them
+    if her is not None:
+        from .heritage_names import heritage_names
+        heritage_names(her, out, lang, hist, seed)
 
     # ------------------------------------------------------------ city districts, places and streets
     if cit is not None:

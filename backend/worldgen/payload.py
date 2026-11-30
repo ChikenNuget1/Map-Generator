@@ -107,6 +107,63 @@ def build_city(world: World, sid: int) -> dict | None:
             "history": merged(city["history"], [], X.get("history", []))}
 
 
+ELEMENT_FIELDS = ("id", "category", "kind", "culture", "born", "status", "faded", "revived", "parents", "fusion", "town", "community",
+                  "species", "figure", "event", "landmark", "settlement", "country", "religion", "domain", "form", "main", "second",
+                  "method", "occasion", "what", "material", "colour", "family", "instrument", "style", "codified", "label")
+
+
+def build_heritage(world: World, cid: int) -> dict | None:
+    """One people's traditions in all ten categories, their own and those they took up, with names in their own tongue,
+    descriptions, how each was acquired, and their influences (served on demand)."""
+    her = world.stages.get("heritage")
+    if her is None or not (0 <= cid < len(her.profiles)):
+        return None
+    prof = her.profiles[cid]
+    N = world.naming.data.get("heritage", {})
+    X = world.narrative.data.get("heritage", {})
+    XE = X.get("elements", {})
+    elements = []
+    for key, (year, via, frm, ev) in sorted(prof["holds"].items(), key=lambda kv: (kv[1][0], int(kv[0]))):
+        e = her.elements[int(key)]
+        d = {k: e[k] for k in ELEMENT_FIELDS if k in e}
+        n = N.get(key, {})
+        local = (n.get("local") or {}).get(str(cid))
+        d["name"] = local["name"] if local else n.get("name")
+        d["origin_name"] = n.get("name")
+        d["native"], d["gloss"] = n.get("native"), n.get("gloss")
+        d["loan"] = bool(local and local.get("loan"))
+        d["text"] = XE.get(key, {}).get("text", "")
+        if via != "origin":
+            d["acquired"] = {"year": year, "via": via, "from": frm, "event": ev,
+                             "text": XE.get(key, {}).get("adoptions", {}).get(str(cid), "")}
+        else:
+            d["spread"] = [[x[0], x[1], x[2]] for x in e["spread"]]
+        elements.append(d)
+    countries = {k.id for k in world.history.countries if k.culture == cid}
+    towns = {s.id for s in world.history.settlements if s.culture == cid}
+    rivalries = [rv for rv in her.rivalries if (rv["kind"] == "towns" and (rv["a"] in towns or rv["b"] in towns))
+                 or (rv["kind"] == "nations" and (rv["a"] in countries or rv["b"] in countries))]
+    contacts = [c for c in her.contacts if c["to"] == cid or c["from"] == cid]
+    ct = X.get("cultures", {}).get(str(cid), {})
+    return {"culture": cid, "own": prof["own"], "adopted": prof["adopted"], "given": prof["given"],
+            "influences": prof["influences"], "portrait": ct.get("portrait", ""), "influence_text": ct.get("influence", ""),
+            "elements": elements, "rivalries": [dict(rv, sport_name=(N.get(str(rv["sport"]), {}) or {}).get("name")) for rv in rivalries],
+            "contacts": contacts}
+
+
+def _heritage_summary(world: World) -> dict | None:
+    her = world.stages.get("heritage")
+    if her is None:
+        return None
+    edges: dict[tuple, int] = {}
+    for e in her.elements:
+        for dst, year, via, src, ev in e["spread"]:
+            key = (e["culture"], dst)
+            edges[key] = edges.get(key, 0) + 1
+    return {"edges": [[a, b, n] for (a, b), n in sorted(edges.items())],
+            "summary": {str(p["culture"]): {"own": p["own"], "adopted": p["adopted"], "given": p["given"]} for p in her.profiles}}
+
+
 def build_payload(world: World, world_id: str | None = None, overrides: dict | None = None) -> dict:
     cfg = world.config
     geo, res, cul, hist = world.geography, world.resources, world.cultures, world.history
@@ -220,6 +277,7 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         "wildlife": _wildlife(world, N, X, ov),
         "news": world.stages["news"].to_json() if "news" in world.stages else None,
         "society": _society(world, N, X, ov),
+        "heritage": _heritage_summary(world),
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

@@ -697,6 +697,7 @@ class HistoryEngine:
             if year % 25 == 0:
                 self._assimilate(year)
                 phase2.cultural_drift(self, year)
+                phase2.cultural_fusion(self, year)
                 for s in self.settlements:
                     if s.ruined is None:
                         s.pop_history.append([year, round(s.population)])

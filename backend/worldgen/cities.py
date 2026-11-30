@@ -389,7 +389,7 @@ class _City:
         # people: newcomers' quarters
         for cm in b.communities_at.get(s.id, []):
             if cm["share"] >= 0.04:
-                mig = b.soc.migrations[cm["migrations"][0]] if cm["migrations"] else None
+                mig = min((b.soc.migrations[i] for i in cm["migrations"]), key=lambda m: (m["year"], m["id"])) if cm["migrations"] else None
                 want(8.5, "foreign", cm["since"], {"type": "migration", "migration": mig["id"] if mig else -1,
                                                     "event": mig["event"] if mig else -1, "kind": mig["kind"] if mig else ""},
                      culture=cm["culture"], religion=cm["religion"] if cm["religion"] >= 0 else self.s.religion, share=cm["share"])
@@ -745,8 +745,10 @@ class _City:
     def close(self, p: dict, d: dict, status: str = "closed", year: int | None = None) -> None:
         """Close a place in a failing quarter, keeping its founding before its closing."""
         closed = year if year is not None else self.closing_year(d)
+        cause = (p.get("cause") or {}).get("event", -1)
+        floor = max(d["founded"], self.b.hist.events[cause].year + 1 if cause is not None and cause >= 0 else d["founded"])
         if p["founded"] >= closed:
-            p["founded"] = max(d["founded"], closed - self.r.randint(5, 60))
+            p["founded"] = max(floor, closed - self.r.randint(5, 60))
         if p["founded"] >= closed:
             closed = min(self.T, p["founded"] + 1)
         p["status"], p["closed"] = status, closed

@@ -85,7 +85,7 @@ export interface Culture {
   id: number; hearth: number; landmass: number; inspirations: [string, number][]; traits: string[];
   architecture: string[]; materials: string[]; traditions: { type: string; text: string; concepts?: string[] }[];
   staples: string[]; religion: number; proto: number; name: string; adjective: string; traditionNames?: string[];
-  parent?: number; founded?: number | null; origin_event?: number;
+  parent?: number; founded?: number | null; origin_event?: number; secondary?: number;
   traditions_native?: string[];
   language?: { name: string; family: number; words: Record<string, string>; sound_changes: string[]; head_first: boolean; parent?: number };
   text: Record<string, string>; notes?: string;
@@ -300,6 +300,24 @@ export interface City {
   overview: string; districts: CityDistrict[]; places: CityPlace[]; streets: CityStreet[]; history: CityHistory[];
 }
 
+// ------------------------------------------------------------ heritage (served on demand per people)
+export interface HeritageElement {
+  id: number; category: string; kind: string; culture: number; born: number; status: string; faded?: number; revived?: number;
+  parents?: number[]; fusion?: boolean; town?: number; species?: number[]; figure?: number; event?: number; landmark?: number;
+  settlement?: number; country?: number; religion?: number; domain?: string; form?: string; main?: string; second?: string;
+  method?: string; occasion?: string; what?: string; material?: string; colour?: string; family?: string; instrument?: number;
+  style?: string; codified?: boolean; label?: string;
+  name: string | null; origin_name: string | null; native: string | null; gloss: string | null; loan: boolean; text: string;
+  acquired?: { year: number; via: string; from: number; event: number; text: string }; spread?: [number, number, string][];
+}
+export interface HeritageData {
+  culture: number; own: number; adopted: number; given: number; portrait: string; influence_text: string;
+  influences: { culture: number; received: number; given: number; vias: Record<string, number>; first: number | null }[];
+  elements: HeritageElement[];
+  rivalries: { kind: "towns" | "nations"; a: number; b: number; sport: number; sport_name?: string | null; since: number; reason: string; event: number }[];
+  contacts: { from: number; to: number; via: string; start: number; end: number; strength: number; event: number }[];
+}
+
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
   eras: Era[]; world: Record<string, any>; setting: { key: string; label: string; tiers: string[] };
@@ -318,6 +336,7 @@ export interface WorldPayload {
   wildlife?: Wildlife | null;
   news?: { items: NewsItem[]; outlets: NewsOutlet[] } | null;
   society?: Society | null;
+  heritage?: { edges: [number, number, number][]; summary: Record<string, { own: number; adopted: number; given: number }> } | null;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];

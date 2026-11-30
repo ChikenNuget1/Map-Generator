@@ -45,8 +45,10 @@ def _rank_weights(items: list[str], rng: Rng) -> list[float]:
 
 
 class Language:
-    def __init__(self, inspirations: list[list], seed: int, proto: "Language | None" = None, daughter: bool = False):
+    def __init__(self, inspirations: list[list], seed: int, proto: "Language | None" = None, daughter: bool = False,
+                 donor: "Language | None" = None):
         self.seed = seed
+        self.donor = donor            # a fusion language borrows part of its vocabulary from its second parent
         rng = Rng(derive_seed(seed, "phonology"))
         primary = get_inspiration(inspirations[0][0])
         self.primary = primary
@@ -143,6 +145,10 @@ class Language:
         if concept in self._lex:
             return self._lex[concept]
         rng = Rng(derive_seed(self.seed, "lex", concept))
+        if self.donor is not None and Rng(derive_seed(self.seed, "loan", concept)).random() < 0.38:
+            w = self._spell(self.donor.morpheme(concept)) or self.donor.morpheme(concept)
+            self._lex[concept] = w
+            return w
         if self.proto is not None and rng.random() < (0.9 if self.context_changes else 0.75):
             w = self._evolve(self.proto.morpheme(concept))
         else:

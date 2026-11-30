@@ -783,3 +783,31 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .data-table tbody tr { cursor: pointer; }
 .place-card.closed { opacity: 0.75; }
 .city-history li { grid-template-columns: 64px 1fr; }
+
+/* ------------------------------------------------------------ heritage */
+.heritage-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.heritage-card { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.heritage-card.foreign { background: var(--surface-2); }
+.heritage-card.st-faded { opacity: 0.8; }
+.heritage-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--muted); }
+.heritage-meta .kind { text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; font-size: 11px; color: var(--ink-2); }
+.heritage-meta .origin { color: var(--ink-2); }
+.heritage-name { font-size: 16px; margin: 4px 0 2px; }
+.heritage-text { margin: 2px 0; font-size: 14px; line-height: 1.5; }
+.influence-list { display: grid; gap: 8px; }
+.influence-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.influence-bars { display: grid; gap: 2px; }
+.influence-bars .bar { display: block; height: 7px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.influence-bars .bar.recv { background: var(--series-1); }
+.influence-bars .bar.gave { background: var(--series-2); }
+.influence-row .num { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.callout { border-left: 3px solid var(--accent); background: var(--surface-2); padding: 8px 12px; border-radius: 0 8px 8px 0; margin: 10px 0; font-size: 14px; }
+.matrix-wrap { overflow: auto; border: 1px solid var(--rule); border-radius: 10px; margin-top: 10px; max-height: 70vh; }
+.matrix { border-collapse: collapse; font-size: 13px; }
+.matrix th, .matrix td { border: 1px solid var(--rule); padding: 4px 6px; }
+.matrix td { text-align: center; min-width: 34px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.matrix thead th.col { height: 120px; vertical-align: bottom; white-space: nowrap; font-weight: 600; }
+.matrix thead th.col span { display: inline-block; transform: rotate(-60deg); transform-origin: left bottom; width: 24px; translate: 10px 0; }
+.matrix tbody th { text-align: left; white-space: nowrap; font-weight: 500; position: sticky; left: 0; background: var(--surface); }
+.matrix .corner { text-align: left; color: var(--muted); font-weight: 500; vertical-align: bottom; }
+.heritage-name.plain { font-size: 14.5px; font-weight: 500; margin: 4px 0 2px; line-height: 1.5; }

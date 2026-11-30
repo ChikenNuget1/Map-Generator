@@ -19,7 +19,7 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Persistence | SQLite stage documents, user overlay (renames, notes), lore cache; partial regeneration of geography, resources, cultures, history, names |
 | AI | Optional Anthropic provider, fact sheets, automatic validation report; app fully usable without it |
 | Atlas UI | Canvas map with 7 modes and 9 layers, pan/zoom/fly-to, hover tooltips, click picking, search, profiles for every entity kind, world overview, timeline with historical border scrubber, rename/notes, regeneration menu, flags rendered from structured specs |
-| Tests | 118 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) and the economy (accounts that sum to output, world trade that balances, no trade across front lines, market-clearing prices, debts and defaults traced to history, firms rooted in the world) and borders (every pocket explained, interior wilderness claimed, border treaties recorded, neighbours coloured apart) and wildlife (ecosystems on every landmass, ranges within habitat, extinctions traced to existing towns, tame species following peoples, lore links, setting-specific casts, native naming) and news (every kind of story for every nation, well-formed links, truth for every rumour, stories that follow the world) and society (every figure a person, biologically possible family trees, reigning houses led by their monarchs, chronicles that are real history, living notables in every nation, migrations and communities that point at real places, demographics that add up, stable names for older worlds) and cities (a structure for every town, districts that follow history, places that belong, worked-out mines that left their mark, real local history, plans that face the real coast and roads, resolvable prose) |
+| Tests | 131 tests over geography, history, present state, pipeline, API, the fact checker and phase 2 depth (province partition, road chronology, culture descent, works, factions, economic history, unique names, inventions happening once) and the economy (accounts that sum to output, world trade that balances, no trade across front lines, market-clearing prices, debts and defaults traced to history, firms rooted in the world) and borders (every pocket explained, interior wilderness claimed, border treaties recorded, neighbours coloured apart) and wildlife (ecosystems on every landmass, ranges within habitat, extinctions traced to existing towns, tame species following peoples, lore links, setting-specific casts, native naming) and news (every kind of story for every nation, well-formed links, truth for every rumour, stories that follow the world) and society (every figure a person, biologically possible family trees, reigning houses led by their monarchs, chronicles that are real history, living notables in every nation, migrations and communities that point at real places, demographics that add up, stable names for older worlds) and cities (a structure for every town, districts that follow history, places that belong, worked-out mines that left their mark, real local history, plans that face the real coast and roads, resolvable prose) and heritage (ten kinds of tradition for every people, traditions that fit land and history, diffusion only along real contacts, peoples born of contact keeping both parents' ways, stable names for older worlds) |
 
 ## Phase 2 — depth
 
@@ -34,6 +34,47 @@ This page lists what exists, what is approximated, and what is not built yet.
 | Factions | Royalists, ruling parties, separatists, revanchists, religious minorities, clergy, merchants, war/peace parties, monarchists, reformers, labour movements and guilds, each with a structured agenda and an influence share | Built from the present: minority cultures in provinces → separatists; lost settlements → revanchists; minority faiths → fellowships; trade pacts → merchant leagues; industry → labour; a deposed dynasty → monarchists. Names are unique within each country |
 | Economic history | Crises (debasement, bankruptcy, labour shortage, banking or trade collapse), resource discoveries that make towns boom, golden ages, a world price index for grain, iron, luxuries, precious metals and overall prices, and output history per country | Crises follow war load, plagues, famines and broken pacts; discoveries raise carrying capacity; price shocks come from those events and decay over time |
 | Atlas UI | Provinces layer (borders, labels, click to open), railway and track symbols, province and faction pages, factions and provinces on the country Government tab, output chart and economic history on Economy, culture lineage and sound changes, world family tree, price chart with hover readout and table view, thinkers and makers | Old saved worlds have no phase 2 data; "Regenerate → Replay history" adds it |
+
+## Heritage and cultural diffusion
+
+A `heritage` stage (`backend/worldgen/heritage.py`, tables in `heritage_data.py`, names in `heritage_names.py`, prose in
+`heritage_text.py`) gives every people a living culture, and lets cultures shape one another. Culture pages gain tabs for
+**Way of life** (cuisine, clothing, customs), **Arts & letters** (music, literature, arts, architecture), **Festivals & sport**
+(with rivalries), **Folklore** and **Influences**; the People tab gains **Cultures**, a matrix of who took up whose
+traditions, and the peoples born of contact. Traditions are served one people at a time.
+
+| Category | What exists | Drawn from |
+|---|---|---|
+| Cuisine | Dishes (form, main and second ingredient, method, occasion), drinks, seasonings | Staple foods, the herds and crops the people keep, the game and fruit of their homeland, spices and salt; methods from climate and way of life (smoking in the cold, clay ovens in dry lands, steaming with rice, grilling for herders) |
+| Clothing | Garments, ornaments, the dress of rank, modern fashion | Climate (furs and felt, loose robes and head wraps, light wraps, tunics and cloaks), materials from herds, crops and resources, colours from the people's palette and dyes, jewellery from local metals and shells |
+| Music | Instruments, genres, laments, the genres of later eras | Materials to hand (hide drums, reed and bone flutes, lyres, horsehair fiddles, bronze gongs, bagpipes…), way of life (sea songs, harvest songs, herding calls), faith (temple chant), rank (court ensembles), the people's worst calamity |
+| Literature | The famous works its scholars, poets and philosophers wrote (the history's `work` events), the founding epic of its first state, the creation myth of its faith, verse forms, prose of later eras | History, religion, traits |
+| Sports | Two or three sports and a team game; rivalries between neighbouring towns or towns that fought, and between hostile states that share a game | Traits and land (wrestling, archery, horse racing, boat races, stone lifting, skating, ball games, board games, falconry) |
+| Festivals | The people's old festivals (with their existing native names), seasonal feasts, a feast of one of their gods, founding or independence day, victory day, revolution day, a day of remembrance | Traditions, climate, religion, the history of their states |
+| Customs | Greeting, hospitality, marriage, funerals, coming of age, old customs and laws | Traits, land and faith (guest-right for herders, water before words in the desert, sky burial in treeless mountains, sea burial for seafarers, ancestor shrines) |
+| Architecture | Styles, building techniques, a style named after the people's greatest building, the building of later eras | Inspirations, materials and environment (post-and-beam, adobe, brick domes, stilt houses, wind towers, turf roofs, courtyard houses) and landmarks |
+| Folklore | Legends of the founding, the greatest battle, the worst calamity and lost cities; a folk hero drawn from a real rebel, general, explorer or prophet; trickster tales and monsters from local wildlife; superstitions, including one about a sacred animal | History, wildlife, religion |
+| Arts | Painting shaped by faith, sculpture from local materials, crafts, a motif from the national animal, famous works of art, the arts of later eras | Religion, materials, resources, wildlife, history |
+
+**Diffusion.** Contacts between peoples are read from history: rule over another people's towns (strongest from rulers to
+ruled, weaker in return), trade pacts and today's trade, migrations and settlers, conversion to another people's faith, royal
+marriages, shared borders, colonies beside native towns, and wars. Each tradition travels along contacts in time order (two
+steps), with a chance set by the kind of contact and the kind of tradition: food follows trade and migrants, fashion follows
+royal marriages, festivals and customs follow faith, architecture follows rule and religion, sport follows empire and
+colonists. Gods and their feasts travel only with faith; a people never takes up another's national days. Each people takes
+up at most a few traditions of each kind, so its own character survives. The inventions of the industrial and modern ages
+(tailored clothes, league sport, novels, photography and cinema, iron-and-glass and concrete building) start with the first
+people to industrialise and reach every industrialised people. Adopters either borrow a tradition's name (respelt in their
+own sounds) or translate it.
+
+**New peoples.** History now produces **fusion peoples** as well as daughter peoples: a people ruled by another state's
+people for 150 years or more in three or more towns, and colonists living beside natives for 120 years or more, may become a
+new people (`culture_emerged`, reason `fusion` or `creole`) whose language borrows about a third of its words from the second
+parent. They inherit traditions of both parents, and new blended traditions are born where peoples meet: in fusion peoples,
+and in towns with large communities (a dish of one people cooked the other's way, a music genre born in a port).
+
+Worlds saved before this stage gain their traditions the first time they open, with no other change; fusion peoples need
+*Regenerate → Replay history*. *Regenerate → New traditions* re-rolls traditions and their spread on the same history.
 
 ## Cities
 

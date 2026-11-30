@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from worldgen import GENERATOR_VERSION
 from worldgen.config import PARAMETERS, WorldConfig
 from worldgen.culture.inspirations import INSPIRATION_GROUPS
-from worldgen.payload import build_payload, build_city
+from worldgen.payload import build_payload, build_city, build_heritage
 from worldgen.pipeline import (REGENERABLE, generate_world, missing_additive_stages, needs_name_refresh, refresh,
                                regenerate)
 from worldgen.settings import SETTINGS
@@ -159,6 +159,17 @@ def get_city(world_id: str, settlement_id: int):
     if city is None:
         raise HTTPException(404, "No such town")
     return city
+
+
+@app.get("/api/worlds/{world_id}/cultures/{culture_id}/heritage")
+def get_heritage(world_id: str, culture_id: int):
+    world = _world(world_id)
+    if world is None:
+        raise HTTPException(404, "World not found")
+    her = build_heritage(world, culture_id)
+    if her is None:
+        raise HTTPException(404, "No such people")
+    return her
 
 
 @app.delete("/api/worlds/{world_id}")

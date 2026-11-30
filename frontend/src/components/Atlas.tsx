@@ -343,8 +343,8 @@ function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) 
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
-  const order = ["news", "naming", "cities", "society", "wildlife", "history", "cultures", "resources", "geography"];
-  const titles: Record<string, string> = { news: "Fresh news", naming: "New names", cities: "New city plans", society: "New people", wildlife: "New wildlife",
+  const order = ["news", "naming", "heritage", "cities", "society", "wildlife", "history", "cultures", "resources", "geography"];
+  const titles: Record<string, string> = { news: "Fresh news", naming: "New names", cities: "New city plans", heritage: "New traditions", society: "New people", wildlife: "New wildlife",
     history: "Replay history", cultures: "New peoples", resources: "New resources", geography: "New world" };
   return (
     <div className="menu" ref={ref}>
@@ -356,7 +356,7 @@ function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) 
           <div className="menu-title">Re-roll part of this world</div>
           {order.filter((k) => meta.regenerable[k]).map((k) => (
             <button key={k} role="menuitem" className="menu-item" onClick={() => { setOpen(false); onPick(k); }}>
-              <Icon name={({ news: "scroll", naming: "feather", cities: "map", society: "person", wildlife: "leaf", history: "clock", cultures: "users", resources: "coins" } as Record<string, string>)[k] ?? "globe"} />
+              <Icon name={({ news: "scroll", naming: "feather", cities: "map", heritage: "sparkles", society: "person", wildlife: "leaf", history: "clock", cultures: "users", resources: "coins" } as Record<string, string>)[k] ?? "globe"} />
               <div><b>{titles[k]}</b><span>{meta.regenerable[k]}</span></div>
             </button>
           ))}

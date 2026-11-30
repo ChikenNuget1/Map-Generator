@@ -25,12 +25,12 @@ def test_different_seed_different_world():
 
 def test_downstream_order():
     assert downstream("naming") == ["naming", "narrative", "news"]
-    assert downstream("history") == ["history", "present", "wildlife", "society", "cities", "naming", "narrative", "news"]
-    assert downstream("society") == ["society", "cities", "naming", "narrative", "news"]
+    assert downstream("history") == ["history", "present", "wildlife", "society", "heritage", "cities", "naming", "narrative", "news"]
+    assert downstream("society") == ["society", "heritage", "cities", "naming", "narrative", "news"]
     assert downstream("cities") == ["cities", "naming", "narrative", "news"]
-    assert downstream("wildlife") == ["wildlife", "naming", "narrative", "news"]
+    assert downstream("wildlife") == ["wildlife", "heritage", "naming", "narrative", "news"]
     assert downstream("news") == ["news"]
-    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 11
+    assert downstream("geography")[0] == "geography" and len(downstream("geography")) == 12
 
 
 def test_new_names_keep_structure(world):

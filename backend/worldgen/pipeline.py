@@ -23,6 +23,7 @@ from .resources import Resources, generate_resources
 from .wildlife import Wildlife, generate_wildlife
 from .society import Society, generate_society
 from .cities import Cities, generate_cities
+from .heritage import Heritage, generate_heritage
 from .news import News, generate_news
 from .rng import derive_seed
 
@@ -34,13 +35,14 @@ DEPENDS = {
     "present": ("geography", "resources", "cultures", "history"),
     "wildlife": ("geography", "resources", "cultures", "history", "present"),
     "society": ("geography", "cultures", "history", "present"),
+    "heritage": ("geography", "resources", "cultures", "history", "present", "wildlife", "society"),
     "cities": ("geography", "cultures", "history", "present", "society"),
-    "naming": ("geography", "cultures", "history", "present", "wildlife", "society", "cities"),
-    "narrative": ("geography", "cultures", "history", "present", "wildlife", "society", "cities", "naming"),
+    "naming": ("geography", "cultures", "history", "present", "wildlife", "society", "heritage", "cities"),
+    "narrative": ("geography", "cultures", "history", "present", "wildlife", "society", "heritage", "cities", "naming"),
     "news": ("geography", "cultures", "history", "present", "wildlife", "society", "naming"),
 }
 CLASSES = {"geography": Geography, "resources": Resources, "cultures": Cultures, "history": History,
-           "present": Present, "wildlife": Wildlife, "society": Society, "cities": Cities, "naming": Names, "narrative": Narrative, "news": News}
+           "present": Present, "wildlife": Wildlife, "society": Society, "heritage": Heritage, "cities": Cities, "naming": Names, "narrative": Narrative, "news": News}
 REGENERABLE = {
     "geography": "New geography (regenerates the whole world)",
     "resources": "Re-roll resources and settlement sites (and everything built on them)",
@@ -49,6 +51,7 @@ REGENERABLE = {
     "wildlife": "New wildlife: re-roll the animals and plants for the same land and history",
     "society": "New people: re-roll families, notable citizens and migrations on the same history",
     "cities": "New city plans: re-roll districts, places and streets on the same history",
+    "heritage": "New traditions: re-roll each people's cuisine, dress, music, letters, sport, festivals, customs, building, folklore and arts",
     "naming": "New names only — structure, dates and borders stay identical",
     "news": "Fresh news: new headlines, rumours and reports from the same moment",
 }
@@ -78,14 +81,17 @@ def _run(stage: str, cfg: WorldConfig, st: dict):
         return generate_wildlife(cfg, st["geography"], st["resources"], st["cultures"], st["history"], st["present"])
     if stage == "society":
         return generate_society(cfg, st["geography"], st["cultures"], st["history"], st["present"])
+    if stage == "heritage":
+        return generate_heritage(cfg, st["geography"], st["resources"], st["cultures"], st["history"], st["present"],
+                                 st.get("wildlife"), st.get("society"))
     if stage == "cities":
         return generate_cities(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("society"))
     if stage == "naming":
         return generate_names(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"),
-                              st.get("society"), st.get("cities"))
+                              st.get("society"), st.get("cities"), st.get("heritage"))
     if stage == "narrative":
         return generate_narrative(cfg, st["geography"], st["cultures"], st["history"], st["present"], st["naming"],
-                                  st.get("wildlife"), st.get("society"), st.get("cities"))
+                                  st.get("wildlife"), st.get("society"), st.get("cities"), st.get("heritage"))
     if stage == "news":
         return generate_news(cfg, st["geography"], st["cultures"], st["history"], st["present"], st.get("wildlife"),
                              st["naming"], st.get("society"))
@@ -141,10 +147,11 @@ def missing_additive_stages(world: World) -> list[str]:
         return []
     if "society" not in world.stages:
         # people and families are new: name them, write about them and let the news mention them
-        return ["society", "cities", "naming", "narrative", "news"]
-    if "cities" not in world.stages:
-        # towns gain districts, places and streets: name and describe them
-        return ["cities", "naming", "narrative"]
+        return ["society", "heritage", "cities", "naming", "narrative", "news"]
+    missing = [s for s in ("heritage", "cities") if s not in world.stages]
+    if missing:
+        # traditions, or districts and places, are new: name and describe them
+        return missing + ["naming", "narrative"]
     return ["news"] if "news" not in world.stages else []
 
 

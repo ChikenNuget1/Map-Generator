@@ -6,11 +6,12 @@ import { fmtNum } from "../../world";
 import { EntityLink, Section, Stat, StatGrid, useNav } from "../common";
 import Icon from "../icons";
 import CountryPeople, { ClassBar } from "./CountryPeople";
+import { InfluenceMatrix } from "../culture/Heritage";
 import { FAMILY_KIND, MIGRATION, STATUS, occupation, titleOf } from "./labels";
 
-type Tab = "overview" | "families" | "people" | "migration" | "census";
+type Tab = "overview" | "families" | "people" | "migration" | "census" | "cultures";
 const TABS: [Tab, string][] = [["overview", "Overview"], ["families", "Families"], ["people", "Notable people"],
-  ["migration", "Migration"], ["census", "Census"]];
+  ["migration", "Migration"], ["census", "Census"], ["cultures", "Cultures"]];
 const KIND_ORDER: Family["kind"][] = ["royal", "noble", "political", "industrial", "merchant", "gentry", "common"];
 
 export default function PeopleView() {
@@ -157,6 +158,22 @@ export default function PeopleView() {
                 <ul className="list">{soc.communities.filter((c) => country < 0 || idx.settlement(c.settlement).owners.at(-1)?.[0] === country).map((c) => (
                   <li key={c.id}><EntityLink kind="culture" id={c.culture} form="adj" /> community in <EntityLink kind="settlement" id={c.settlement} />
                     <span className="muted small"> · {Math.round(c.share * 100)}% of the town · since {c.since}</span></li>
+                ))}</ul>
+              </Section>
+            )}
+          </>
+        )}
+        {tab === "cultures" && (
+          <>
+            <p className="prose" style={{ marginTop: 12 }}>Every people keeps its own cuisine, dress, music, letters, sport, festivals, customs,
+              building, folklore and arts, and takes up others' through rule, trade, migrants, faith, royal marriages, neighbours, colonists
+              and war. Each cell counts the traditions a people (row) took up from another (column).</p>
+            <InfluenceMatrix />
+            {idx.p.entities.cultures.some((c) => c.secondary !== undefined && c.secondary >= 0) && (
+              <Section title="Peoples born of contact">
+                <ul className="list">{idx.p.entities.cultures.filter((c) => c.secondary !== undefined && c.secondary >= 0).map((c) => (
+                  <li key={c.id}><EntityLink kind="culture" id={c.id} /> <span className="muted small">from the <EntityLink kind="culture" id={c.parent ?? -1} /> and
+                    the <EntityLink kind="culture" id={c.secondary!} />{c.founded ? `, around ${c.founded}` : ""}</span></li>
                 ))}</ul>
               </Section>
             )}
