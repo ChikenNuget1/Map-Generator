@@ -164,6 +164,57 @@ def _heritage_summary(world: World) -> dict | None:
             "summary": {str(p["culture"]): {"own": p["own"], "adopted": p["adopted"], "given": p["given"]} for p in her.profiles}}
 
 
+FORCE_DROP = ("name_spec",)
+
+
+def _military(world: World, N: dict, X: dict, ov) -> dict | None:
+    """Armed forces, installations, equipment, programmes, the chronicle, war records and careers, with names, prose and
+    the integrity report."""
+    mil = world.stages.get("military")
+    if mil is None or not mil.countries:
+        return None
+    from .military_check import validate_military
+    NM, XM = N.get("military", {}), X.get("military", {})
+    pts = world.geography.mesh.points
+
+    def named(items, kind, names, texts):
+        out = []
+        for it in items:
+            d = {k: v for k, v in it.items() if k not in FORCE_DROP}
+            d.update(names.get(str(it["id"]), {}))
+            d["text"] = texts.get(str(it["id"]), "")
+            out.append(_merge(d, ov(kind, it["id"])))
+        return out
+    installations = named(mil.installations, "installation", NM.get("installations", {}), XM.get("installations", {}))
+    for d in installations:
+        d["x"], d["y"] = round(float(pts[d["cell"], 0]), 1), round(float(pts[d["cell"], 1]), 1)
+    chron_text = XM.get("chronicle", [])
+    countries = {}
+    for cid, prof in mil.countries.items():
+        p = dict(prof)
+        p["text"] = XM.get("countries", {}).get(cid, {})
+        cul = dict(prof["culture"])
+        for key in ("decorations", "associations", "songs"):
+            nm = NM.get(key, {}).get(cid, [])
+            cul[key] = [dict({k: v for k, v in x.items() if k != "name_spec"}, **(nm[i] if i < len(nm) else {}))
+                        for i, x in enumerate(prof["culture"].get(key, []))]
+        p["culture"] = cul
+        p["emblem"] = NM.get("emblems", {}).get(cid)
+        countries[cid] = p
+    return {
+        "countries": countries,
+        "forces": named(mil.forces, "force", NM.get("forces", {}), XM.get("forces", {})),
+        "installations": installations,
+        "equipment": named(mil.equipment, "equipment", NM.get("equipment", {}), XM.get("equipment", {})),
+        "programmes": [dict(p, **NM.get("programmes", {}).get(str(p["id"]), {})) for p in mil.programmes],
+        "chronicle": [dict(e, text=chron_text[e["id"]] if e["id"] < len(chron_text) else "") for e in mil.chronicle],
+        "wars": {k: dict(v, text=XM.get("wars", {}).get(k, "")) for k, v in mil.wars.items()},
+        "careers": {k: dict(v, text=XM.get("careers", {}).get(k, "")) for k, v in mil.careers.items()},
+        "world": mil.world,
+        "issues": validate_military(world),
+    }
+
+
 def build_payload(world: World, world_id: str | None = None, overrides: dict | None = None) -> dict:
     cfg = world.config
     geo, res, cul, hist = world.geography, world.resources, world.cultures, world.history
@@ -278,6 +329,7 @@ def build_payload(world: World, world_id: str | None = None, overrides: dict | N
         "news": world.stages["news"].to_json() if "news" in world.stages else None,
         "society": _society(world, N, X, ov),
         "heritage": _heritage_summary(world),
+        "military": _military(world, N, X, ov),
         "relations": relations, "disputes": pres.disputes, "tensions": tensions,
         "alliances": hist.alliances, "pacts": hist.pacts, "industrial": hist.industrial,
         "overrides": overrides,

@@ -1,5 +1,6 @@
 // Pages for a person and for a family.
 import type { Family, Person } from "../../types";
+import { MilitaryCareer } from "../military/MilitaryProfiles";
 import { Chip, EntityLink, Facts, RichText, Section, Stat, StatGrid, Tabs, useNav } from "../common";
 import FamilyTree from "../people/FamilyTree";
 import { FAMILY_KIND, MIGRATION, RIVALRY, STATUS, occupation, titleOf } from "../people/labels";
@@ -70,6 +71,7 @@ export function PersonProfile({ p }: { p: Person }) {
         ["Country", p.country >= 0 ? <EntityLink kind="country" id={p.country} /> : null],
         ["Faction", p.faction >= 0 ? <EntityLink kind="faction" id={p.faction} /> : null],
       ]} />
+      {idx.p.military && <MilitaryCareer pid={p.id} />}
       {ties.length > 0 && (
         <Section title="Relationships">
           <Facts rows={ties.map(([k, ids]) => [TIE_LABEL[k] ?? k, linkList(ids)] as [string, JSX.Element | null])} />

@@ -68,14 +68,21 @@ def test_narrative_tokens_resolve(world):
              "feature": len(world.geography.features), "landmark": len(h.landmarks), "dynasty": len(h.dynasties),
              "province": len(world.present.provinces), "faction": len(world.present.factions),
              "species": len(world.wildlife.species), "person": len(world.society.people),
-             "family": len(world.society.families)}
+             "family": len(world.society.families), "force": len(world.military.forces),
+             "installation": len(world.military.installations), "equipment": len(world.military.equipment),
+             "firm": len(world.present.economy.get("firms", []))}
     texts = []
-    for section in world.narrative.data.values():
-        if isinstance(section, dict):
-            for entry in section.values():
-                texts.extend(v for v in entry.values() if isinstance(v, str))
-        else:
-            texts.extend(section)
+
+    def walk(x):
+        if isinstance(x, str):
+            texts.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(world.narrative.data)
     assert texts
     for text in texts:
         for kind, id_, _ in TOKEN.findall(text):

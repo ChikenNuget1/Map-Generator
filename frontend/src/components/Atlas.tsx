@@ -16,6 +16,8 @@ import WorldOverview from "./profiles/WorldOverview";
 import EconomyView, { EconomyFocus } from "./economy/EconomyView";
 import WildlifeView, { WildlifeFocus } from "./wildlife/WildlifeView";
 import PeopleView from "./people/PeopleView";
+import MilitaryView, { MilitaryFocus } from "./military/MilitaryView";
+import { EquipmentProfile, ForceProfile, InstallationProfile } from "./military/MilitaryProfiles";
 import CityView from "./city/CityView";
 import { FamilyProfile, PersonProfile } from "./profiles/PeopleProfiles";
 import Timeline from "./Timeline";
@@ -28,7 +30,8 @@ const MODES: [BaseMode, string, string][] = [
 const OVERLAYS: [keyof Overlays, string, string][] = [
   ["borders", "Borders", "#3e2a1e"], ["provinces", "Provinces", "#8a6a52"], ["rivers", "Rivers", "#4a7aa8"], ["roads", "Roads", "#7a4e2e"],
   ["seaLanes", "Sea lanes", "#7d93a8"], ["tradeRoutes", "Trade routes", "#c48010"], ["settlements", "Settlements", "#2a231d"],
-  ["ruins", "Ruins", "#6d5644"], ["resources", "Resources", "#56606e"], ["labels", "Labels", "#8a8174"],
+  ["ruins", "Ruins", "#6d5644"], ["military", "Military sites", "#7a1a10"], ["resources", "Resources", "#56606e"],
+  ["labels", "Labels", "#8a8174"],
 ];
 
 interface Props { worldId: string; meta: Meta; onExit: () => void; theme: string; onToggleTheme: () => void }
@@ -40,7 +43,7 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   const [history, setHistory] = useState<Selection[]>([]);
   const [mode, setMode] = useState<BaseMode>("political");
   const [overlays, setOverlays] = useState<Overlays>({ borders: true, rivers: true, roads: true, seaLanes: false,
-    tradeRoutes: false, settlements: true, labels: true, resources: false, ruins: true, provinces: false });
+    tradeRoutes: false, settlements: true, labels: true, resources: false, ruins: true, provinces: false, military: false });
   const [year, setYearState] = useState(0);
   const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number; nonce: number } | null>(null);
   const [showRelations, setShowRelations] = useState(false);
@@ -48,7 +51,8 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   const [layersOpen, setLayersOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [view, setView] = useState<"map" | "economy" | "wildlife" | "people" | "city">("map");
+  const [view, setView] = useState<"map" | "economy" | "wildlife" | "people" | "city" | "military">("map");
+  const [mil, setMil] = useState<MilitaryFocus>({ tab: "overview", country: null });
   const [citySid, setCitySid] = useState<number | null>(null);
   const [wl, setWl] = useState<WildlifeFocus>({ book: null, species: null });
   const [econ, setEcon] = useState<EconomyFocus>({ tab: "overview", country: null, good: null });
@@ -83,6 +87,12 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
     else if (s.kind === "event") {
       const ev = idx.event(s.id);
       if (ev.location?.kind === "settlement") { const st = idx.settlement(ev.location.id); target = [st.x, st.y]; zoom = 2; }
+    } else if (s.kind === "installation") {
+      const i = idx.p.military?.installations[s.id];
+      if (i) { target = [i.x, i.y]; zoom = 3; }
+    } else if (s.kind === "force") {
+      const f = idx.p.military?.forces[s.id];
+      if (f) { const st = idx.settlement(f.hq); target = [st.x, st.y]; zoom = 2; }
     }
     if (target) setFocus({ x: target[0], y: target[1], zoom, nonce: Date.now() });
   }, [idx]);
@@ -91,6 +101,11 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
     if (s.kind === "species") {        // species live in the Wildlife tab, not the details panel
       setView("wildlife");
       setWl({ book: null, species: s.id });
+      return;
+    }
+    if (s.kind === "firm") {           // firms live in the Economy tab
+      setView("economy");
+      setEcon({ tab: "firms", country: null, good: null });
       return;
     }
     setSelection((cur) => {
@@ -128,6 +143,7 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
       else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "economy" ? "map" : "economy"));
       else if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "wildlife" ? "map" : "wildlife"));
       else if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "people" ? "map" : "people"));
+      else if ((e.key === "m" || e.key === "M") && !e.ctrlKey && !e.metaKey && !e.altKey) setView((v) => (v === "military" ? "map" : "military"));
       else if (e.key >= "1" && e.key <= "7" && !e.altKey && !e.ctrlKey && !e.metaKey) setMode(MODES[Number(e.key) - 1][0]);
     };
     window.addEventListener("keydown", onKey);
@@ -166,8 +182,12 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
     setEcon(country !== undefined ? { tab: "countries", country, good: null } : { tab: "overview", country: null, good: null });
   }, []);
   const openCity = useCallback((sid: number) => { setCitySid(sid); setView("city"); }, []);
-  const nav = useMemo(() => (idx ? { idx, select, focusOn, worldId, llm: meta.llm.available, refresh, setYear, openEconomy, openCity } : null),
-    [idx, select, focusOn, worldId, meta.llm.available, refresh, setYear, openEconomy, openCity]);
+  const openMilitary = useCallback((country?: number) => {
+    setView("military");
+    setMil(country !== undefined ? { tab: "countries", country } : { tab: "overview", country: null });
+  }, []);
+  const nav = useMemo(() => (idx ? { idx, select, focusOn, worldId, llm: meta.llm.available, refresh, setYear, openEconomy, openCity, openMilitary } : null),
+    [idx, select, focusOn, worldId, meta.llm.available, refresh, setYear, openEconomy, openCity, openMilitary]);
 
   if (error) return <div className="center-message"><span className="error">{error}</span><button className="btn" onClick={onExit}>Back to worlds</button></div>;
   if (!payload || !idx || !nav) return <div className="center-message"><Icon name="globe" size={40} className="globe-spin" />Opening the atlas…</div>;
@@ -195,6 +215,9 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
             </button>
             <button role="tab" aria-selected={view === "people"} aria-pressed={view === "people"} onClick={() => setView("people")} title="People (P)">
               <Icon name="users" size={15} />People
+            </button>
+            <button role="tab" aria-selected={view === "military"} aria-pressed={view === "military"} onClick={() => setView("military")} title="Military (M)">
+              <Icon name="shield" size={15} />Military
             </button>
           </div>
           <div className="spacer" />
@@ -225,6 +248,11 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
           {view === "people" && (
             <main className="stage">
               <PeopleView />
+            </main>
+          )}
+          {view === "military" && (
+            <main className="stage">
+              <MilitaryView focus={mil} setFocus={setMil} onShowMap={() => { setOverlays((o) => ({ ...o, military: true })); setView("map"); }} />
             </main>
           )}
           {view === "city" && citySid !== null && (
@@ -330,6 +358,9 @@ const Inspector = memo(function Inspector({ selection: s }: { selection: Selecti
       return p.figure >= 0 ? <FigureProfile f={idx.figure(p.figure)} /> : <PersonProfile p={p} />;
     }
     case "family": return idx.family(s.id) ? <FamilyProfile f={idx.family(s.id)!} /> : <WorldOverview />;
+    case "force": return idx.p.military?.forces[s.id] ? <ForceProfile f={idx.p.military.forces[s.id]} /> : <WorldOverview />;
+    case "installation": return idx.p.military?.installations[s.id] ? <InstallationProfile i={idx.p.military.installations[s.id]} /> : <WorldOverview />;
+    case "equipment": return idx.p.military?.equipment[s.id] ? <EquipmentProfile d={idx.p.military.equipment[s.id]} /> : <WorldOverview />;
     default: return <WorldOverview />;
   }
 });
@@ -343,8 +374,8 @@ function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) 
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
-  const order = ["news", "naming", "heritage", "cities", "society", "wildlife", "history", "cultures", "resources", "geography"];
-  const titles: Record<string, string> = { news: "Fresh news", naming: "New names", cities: "New city plans", heritage: "New traditions", society: "New people", wildlife: "New wildlife",
+  const order = ["news", "naming", "heritage", "military", "cities", "society", "wildlife", "history", "cultures", "resources", "geography"];
+  const titles: Record<string, string> = { news: "Fresh news", naming: "New names", cities: "New city plans", heritage: "New traditions", military: "New militaries", society: "New people", wildlife: "New wildlife",
     history: "Replay history", cultures: "New peoples", resources: "New resources", geography: "New world" };
   return (
     <div className="menu" ref={ref}>
@@ -356,7 +387,7 @@ function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) 
           <div className="menu-title">Re-roll part of this world</div>
           {order.filter((k) => meta.regenerable[k]).map((k) => (
             <button key={k} role="menuitem" className="menu-item" onClick={() => { setOpen(false); onPick(k); }}>
-              <Icon name={({ news: "scroll", naming: "feather", cities: "map", heritage: "sparkles", society: "person", wildlife: "leaf", history: "clock", cultures: "users", resources: "coins" } as Record<string, string>)[k] ?? "globe"} />
+              <Icon name={({ news: "scroll", naming: "feather", cities: "map", heritage: "sparkles", military: "shield", society: "person", wildlife: "leaf", history: "clock", cultures: "users", resources: "coins" } as Record<string, string>)[k] ?? "globe"} />
               <div><b>{titles[k]}</b><span>{meta.regenerable[k]}</span></div>
             </button>
           ))}
@@ -385,6 +416,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           <span className="kbd">E</span><span>Switch between the atlas and the economy</span>
           <span className="kbd">W</span><span>Open the bestiary and botanical atlas</span>
           <span className="kbd">P</span><span>Open the people: families, notables, migration and census</span>
+          <span className="kbd">M</span><span>Open the military: forces, equipment, bases, doctrine and military history</span>
           <span className="kbd">Esc</span><span>Back to the world overview</span>
           <span className="kbd">Alt + ←</span><span>Go back</span>
           <span className="kbd">← ↑ → ↓</span><span>Pan the map (when it has focus)</span>
@@ -432,10 +464,19 @@ function Search({ inputRef }: { inputRef: React.RefObject<HTMLInputElement> }) {
     if (soc) {
       soc.families.forEach((f) => (f.kind !== "common" && f.kind !== "gentry" || f.status !== "remembered")
         && add("family", f.id, f.display || f.name, `${f.kind === "royal" ? "Royal house" : f.kind === "noble" ? "Noble house" : "Family"}`));
-      soc.people.forEach((p) => p.figure < 0 && (p.notable || p.title || p.main_line)
-        && add("person", p.id, p.name, `${(p.notable || p.occupation || "person").replace(/_/g, " ")}${p.died === null ? "" : ` · ${p.born}–${p.died}`}`));
+      const careers = nav.idx.p.military?.careers ?? {};
+      soc.people.forEach((p) => p.figure < 0 && (p.notable || p.title || p.main_line || careers[String(p.id)]?.post)
+        && add("person", p.id, p.name, careers[String(p.id)]?.post ? careers[String(p.id)].post!.title
+          : `${(p.notable || p.occupation || "person").replace(/_/g, " ")}${p.died === null ? "" : ` · ${p.born}–${p.died}`}`));
     }
     E.events.forEach((e) => e.name && add("event", e.id, nav.idx.plain(e.name), `Event · ${e.year}`));
+    const M = nav.idx.p.military;
+    if (M) {
+      M.forces.forEach((f) => add("force", f.id, nav.idx.plain(f.name) + (f.official ? ` (${nav.idx.plain(f.official)})` : ""),
+        `${f.group === "agency" ? "Agency" : "Armed force"} · ${nav.idx.name("country", f.country)}`));
+      M.installations.forEach((i) => add("installation", i.id, nav.idx.plain(i.name), `Military site · ${nav.idx.name("country", i.country)}`));
+      M.equipment.forEach((d) => add("equipment", d.id, nav.idx.plain(d.name), `Equipment · ${nav.idx.name("country", d.country)}`));
+    }
     return out.sort((a, b) => (a.label.toLowerCase().startsWith(needle) ? 0 : 1) - (b.label.toLowerCase().startsWith(needle) ? 0 : 1)).slice(0, 12);
   }, [q, nav.idx]);
   const choose = (r: (typeof results)[number]) => {

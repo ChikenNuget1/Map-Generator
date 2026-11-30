@@ -202,6 +202,10 @@ class _Resolver:
             "event": {e["id"]: e.get("title", "") for e in E["events"]},
         }
         self.adjectives = {c["id"]: c.get("adjective", "") for c in E["countries"]}
+        renamed = {k for k, v in (payload.get("overrides") or {}).items() if v.get("name")}
+        self.short = {f["id"]: f.get("short") for f in E["figures"] if f.get("short") and f"figure:{f['id']}" not in renamed}
+        self.family = {f["id"]: f.get("family") or f.get("short") for f in E["figures"]
+                       if (f.get("family") or f.get("short")) and f"figure:{f['id']}" not in renamed}
         self.culture_adj = {c["id"]: c.get("adjective", "") for c in E["cultures"]}
         self.seen: dict[str, str] = {}
 
@@ -210,6 +214,10 @@ class _Resolver:
             src = self.adjectives if kind == "country" else self.culture_adj if kind == "culture" else {}
             if id_ in src:
                 return src[id_]
+        if kind == "figure" and form in ("short", "family"):
+            v = (self.short if form == "short" else self.family).get(id_)
+            if v:
+                return self.plain(v)
         raw = self.names.get(kind, {}).get(id_, f"{kind} {id_}")
         return self.plain(raw)
 

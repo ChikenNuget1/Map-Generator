@@ -4,6 +4,7 @@ import { Chip, EntityLink, Facts, RichText, Section, useNav } from "../common";
 import Icon, { KIND_ICON } from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EVENT_ICONS, EventList, eventColour } from "./EventList";
+import { MilitaryConsequences, WarRecord } from "../military/MilitaryProfiles";
 
 function Consequence({ c }: { c: Record<string, any> }) {
   const { idx } = useNav();
@@ -96,6 +97,8 @@ export default function EventProfile({ e }: { e: WorldEvent }) {
         </div>
       </Section>
 
+      {e.type === "war" && idx.p.military && <WarRecord eid={e.id} />}
+      {idx.p.military && <MilitaryConsequences eid={e.id} />}
       {(e.causes.length > 0 || children.length > 0 || later.length > 0) && (
         <Section title="Chain of events">
           {e.causes.length > 0 && <><div className="chain-label">Because of</div><EventList events={e.causes.map((i) => idx.event(i))} /></>}

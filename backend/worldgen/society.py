@@ -1357,6 +1357,37 @@ class _Builder:
             elif fam["kind"] == "noble" and fam["head"] >= 0:
                 self.people[fam["head"]]["title"] = "lord" if self.hereditary(gov) else "head"
 
+    # ------------------------------------------------------------------ the officer corps
+    def officers(self) -> None:
+        """Make sure every state has enough living officers to lead its forces. Lords, knights and officers of the great
+        families come first (the military stage appoints them); where there are too few, families of career officers fill
+        the gap. Runs after everything else, so no earlier person or family changes."""
+        from .military_data import OFFICER_POOL, officer_posts
+        T = self.T
+        P = self.pres.countries
+        for cid in self.alive:
+            st = P[str(cid)]
+            need = officer_posts(self.tech, bool(st["ports"]), self.cfg.setting) + 1
+            have = sum(1 for p in self.people if p["died"] is None and p["country"] == cid and 30 <= T - p["born"] <= 68
+                       and p["occupation"] in OFFICER_POOL and p["title"] not in ("monarch", "heir", "consort", "pretender"))
+            short = need - have
+            if short <= 0:
+                continue
+            r = self.rng.child("officers", cid)
+            culture = self.hist.countries[cid].culture
+            religion = st.get("state_religion", -1)
+            towns = st["settlements"][:4] or [st["capital"]]
+            for k in range(short):
+                home = towns[k % len(towns)]
+                born = T - r.randint(36, 62)
+                fam = self.new_family(kind="gentry", culture=culture, religion=religion, country=cid, seat=home,
+                                      founded=born, origin={"type": "service"})
+                p = self.new_person(sex="f" if r.random() < (0.3 if self.tech in ("modern", "future") else 0.08) else "m",
+                                    born=born, cls="elite", occupation="officer", home=home, culture=culture, religion=religion,
+                                    country=cid)
+                self.join(fam, p)
+                fam.update(founder=p["id"], head=p["id"], status="dwindling", living=1, chronicle=[])
+
     # ------------------------------------------------------------------ migrations and communities
     def migrations(self) -> list[dict]:
         out: list[dict] = []
@@ -1858,6 +1889,7 @@ def generate_society(cfg: WorldConfig, geo, cul, hist: History, pres) -> Society
     b.figure_ties()
     b.rivalries_and_claims()
     b.finish_people()
+    b.officers()
     communities = b.communities(migrations)
     demo, classes = b.demographics(communities, migrations)
     return Society(people=b.people, families=b.families, migrations=migrations, communities=communities,

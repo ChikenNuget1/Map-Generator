@@ -9,6 +9,7 @@ import { FACTION_KIND } from "./PoliticsProfiles";
 import { NationalSymbols } from "../wildlife/WildlifeView";
 import NewsFeed from "../news/NewsFeed";
 import CountryPeople from "../people/CountryPeople";
+import { CountryMilitary } from "../military/MilitaryProfiles";
 
 const ECONOMIC_EVENTS = new Set(["economic_crisis", "golden_age", "discovery", "industrialisation", "trade_pact", "famine"]);
 
@@ -24,7 +25,7 @@ const STANCE_LABEL: Record<string, string> = {
 };
 
 export default function CountryProfile({ c }: { c: Country }) {
-  const { idx, setYear, openEconomy } = useNav();
+  const { idx, setYear, openEconomy, openMilitary } = useNav();
   const st = c.stats;
   const p = idx.p;
   const relations = p.relations.filter((r) => r.a === c.id || r.b === c.id).sort((a, b) => a.score - b.score);
@@ -181,7 +182,10 @@ export default function CountryProfile({ c }: { c: Country }) {
     </>
   );
 
-  const military = () => st && (
+  const military = () => st && (idx.p.military?.countries[String(c.id)]
+    ? <CountryMilitary cid={c.id} onOpen={openMilitary ? () => openMilitary(c.id) : undefined} />
+    : legacyMilitary());
+  const legacyMilitary = () => st && (
     <>
       <p className="lead"><RichText text={c.text.military} /></p>
       <StatGrid>

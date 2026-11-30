@@ -20,6 +20,8 @@ export class WorldIndex {
   peopleAtEvent = new Map<number, number[]>();
   notablesAt = new Map<number, number[]>();
   familyOfDynasty = new Map<number, number>();
+  installationsAt = new Map<number, number[]>();
+  chronicleOf = new Map<string, number[]>();
 
   constructor(p: WorldPayload) {
     this.p = p;
@@ -38,6 +40,7 @@ export class WorldIndex {
     }
     for (const s of p.entities.settlements) this.cellOfSettlement.set(s.id, s.cell);
     this.indexSociety();
+    this.indexMilitary();
     this.computeCountryLabels(m.territory);
   }
 
@@ -66,6 +69,20 @@ export class WorldIndex {
       for (const e of f.chronicle || []) {
         if (e.event !== undefined && e.event >= 0 && !seen.has(e.event)) { seen.add(e.event); this.push(this.familiesAtEvent, e.event, f.id); }
       }
+    }
+  }
+
+  /** Installations by town, and military chronicle entries by the entities and history events they concern. */
+  private indexMilitary() {
+    const M = this.p.military;
+    if (!M) return;
+    for (const i of M.installations) this.push(this.installationsAt, i.settlement, i.id);
+    for (const e of M.chronicle) {
+      for (const [k, v] of [["force", e.force], ["force", e.agency], ["installation", e.installation], ["equipment", e.design],
+        ["person", e.person], ["country", e.country]] as [string, number | undefined][]) {
+        if (v !== undefined && v !== null && v >= 0) this.push(this.chronicleOf, `${k}:${v}`, e.id);
+      }
+      for (const c of e.causes) this.push(this.chronicleOf, `event:${c}`, e.id);
     }
   }
 
@@ -99,6 +116,10 @@ export class WorldIndex {
     if (kind === "species") return this.p.wildlife?.species[id];
     if (kind === "person") return this.p.society?.people[id];
     if (kind === "family") return this.p.society?.families[id];
+    if (kind === "force") return this.p.military?.forces[id];
+    if (kind === "installation") return this.p.military?.installations[id];
+    if (kind === "equipment") return this.p.military?.equipment[id];
+    if (kind === "firm") return this.p.economy?.firms[id];
     const list = E[plural[kind] ?? kind + "s"];
     return list ? list[id] : undefined;
   }
@@ -108,6 +129,11 @@ export class WorldIndex {
     const e = this.entity(kind, id);
     if (!e) return `${kind} ${id}`;
     if (form === "adj" && e.adjective) return e.adjective;
+    // a figure's short or family name (Camp Nakra), unless the user has renamed the figure
+    if (kind === "figure" && (form === "short" || form === "family") && !this.p.overrides?.[`figure:${id}`]?.name) {
+      const v = form === "family" ? e.family || e.short : e.short;
+      if (v) return this.plain(v);
+    }
     if (kind === "event") return this.plain(e.name || e.title || `event ${id}`);
     if (kind === "dynasty" || kind === "family") return e.display || e.name;
     if (kind === "person" && e.figure >= 0) return this.plain(this.figure(e.figure)?.name || e.name);

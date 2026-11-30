@@ -7,17 +7,19 @@
 import type { Country, Settlement } from "../types";
 import { WorldIndex, hexToRgb, mix, rgb } from "../world";
 import { buildNoisyGeometry } from "./noisy";
+import { INSTALLATION_GROUP, installationAt } from "../components/military/labels";
 
 export type BaseMode = "physical" | "political" | "culture" | "religion" | "elevation" | "temperature" | "precipitation";
 export interface Overlays {
   borders: boolean; rivers: boolean; roads: boolean; seaLanes: boolean; tradeRoutes: boolean;
-  settlements: boolean; labels: boolean; resources: boolean; ruins: boolean; provinces: boolean;
+  settlements: boolean; labels: boolean; resources: boolean; ruins: boolean; provinces: boolean; military: boolean;
 }
 export interface View { scale: number; tx: number; ty: number }
 export interface RenderState {
   mode: BaseMode; overlays: Overlays; year: number;
   selectedCountry: number; selectedSettlement: number; selectedFeature: number; highlightRoute: number;
   hoverCell: number; hoverSettlement: number; relationTint: Map<number, string> | null;
+  selectedInstallation: number; hoverInstallation: number;
 }
 
 export type RGB = [number, number, number];
@@ -887,6 +889,18 @@ export class MapRenderer {
       }
     }
 
+    // military installations: forts as squares, naval sites and air bases as triangles, other bases as diamonds
+    const M = this.idx.p.military;
+    if (st.overlays.military && M && zoom > 7) {
+      for (const inst of M.installations) {
+        const sel = inst.id === st.selectedInstallation, hov = inst.id === st.hoverInstallation;
+        if (!sel && !installationAt(inst, st.year, this.idx.p.presentYear)) continue;
+        const [x, y] = toScreen(inst.x, inst.y);
+        if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
+        drawInstallation(ctx, x, y, INSTALLATION_GROUP[inst.kind] ?? "base", inst.status, sel, hov);
+      }
+    }
+
     mark("markers");
     // scale bar and north arrow
     drawScale(ctx, w, h, s);
@@ -1007,7 +1021,8 @@ export class MapRenderer {
     ctx.save();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * view.tx, dpr * view.ty);
     ctx.lineJoin = "round";
-    const hoverCountry = st.hoverCell >= 0 && st.hoverSettlement < 0 ? territory[st.hoverCell] : -1;
+    const onMarker = st.hoverSettlement >= 0 || st.hoverInstallation >= 0;
+    const hoverCountry = st.hoverCell >= 0 && !onMarker ? territory[st.hoverCell] : -1;
     if (st.mode === "political" && hoverCountry >= 0 && hoverCountry !== st.selectedCountry) {
       ctx.fillStyle = "rgba(255,255,255,0.2)";
       ctx.fill(this.countryArea(hoverCountry, st.year));
@@ -1017,7 +1032,7 @@ export class MapRenderer {
         ctx.lineWidth = 2 / s;
         ctx.stroke(outline);
       }
-    } else if (st.mode !== "political" && st.hoverCell >= 0 && st.hoverSettlement < 0) {
+    } else if (st.mode !== "political" && st.hoverCell >= 0 && !onMarker) {
       const p = new Path2D();
       this.addPoly(p, st.hoverCell);
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
@@ -1025,6 +1040,18 @@ export class MapRenderer {
       ctx.stroke(p);
     }
     ctx.restore();
+    const inst = st.hoverInstallation >= 0 ? this.idx.p.military?.installations[st.hoverInstallation] : undefined;
+    if (inst) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = "rgba(30,26,22,0.7)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(inst.x * s + view.tx, inst.y * s + view.ty, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (st.hoverSettlement < 0) return;
     const sett = this.idx.settlement(st.hoverSettlement);
     const x = sett.x * s + view.tx, y = sett.y * s + view.ty;
@@ -1116,6 +1143,28 @@ function rasterizePolygons(polys: Float32Array[], W: number, H: number, k: numbe
   // close hairline gaps on shared edges by borrowing the neighbouring pixel
   for (let i = 1; i < ids.length; i++) if (ids[i] === 0) ids[i] = ids[i - 1];
   return ids;
+}
+
+function drawInstallation(ctx: CanvasRenderingContext2D, x: number, y: number, group: string, status: string, selected: boolean, hovered: boolean) {
+  const r = 4.6;
+  ctx.beginPath();
+  if (group === "fort") ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);
+  else if (group === "naval") { ctx.moveTo(x - r, y - r * 0.7); ctx.lineTo(x + r, y - r * 0.7); ctx.lineTo(x, y + r); ctx.closePath(); }
+  else if (group === "air") { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.7); ctx.lineTo(x - r, y + r * 0.7); ctx.closePath(); }
+  else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
+  const active = status === "active";
+  ctx.fillStyle = active ? (selected ? "#4a0d06" : "#7a1a10") : status === "decommissioned" ? "#8a8174" : "rgba(255,250,240,0.9)";
+  ctx.strokeStyle = active || status === "decommissioned" ? "#fffaf0" : "#6d5644";
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  if (selected || hovered) {
+    ctx.strokeStyle = selected ? "#b02a1c" : "rgba(30,26,22,0.6)";
+    ctx.lineWidth = selected ? 2.4 : 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
 function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r1: number, r2: number) {

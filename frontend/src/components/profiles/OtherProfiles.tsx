@@ -6,6 +6,7 @@ import { Chip, EntityLink, Facts, RichText, Section, Stat, StatGrid, Tabs, useNa
 import EntityHeader from "./EntityHeader";
 import { KinFacts } from "./PeopleProfiles";
 import { HeritageCategories, HeritagePortrait, Influences } from "../culture/Heritage";
+import { MilitaryCareer } from "../military/MilitaryProfiles";
 import { EventList } from "./EventList";
 
 export function FigureProfile({ f }: { f: Figure }) {
@@ -43,6 +44,7 @@ export function FigureProfile({ f }: { f: Figure }) {
           ))}</ul>
         </Section>
       )}
+      {pid !== undefined && idx.p.military && <MilitaryCareer pid={pid} />}
       {Object.values(f.deeds).some(Boolean) && (
         <Section title="Deeds">
           <div className="reasons">{Object.entries(f.deeds).filter(([, v]) => v).map(([k, v]) => <span key={k} className="reason">{titleCase(k)} <b>{v}</b></span>)}</div>

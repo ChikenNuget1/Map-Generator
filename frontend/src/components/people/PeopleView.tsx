@@ -33,7 +33,8 @@ export default function PeopleView() {
     && (!living || f.status !== "extinct" && f.status !== "remembered")
     && (!needle || (f.display || f.name).toLowerCase().includes(needle)))
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.members.length - a.members.length);
-  const notables = soc.people.filter((p) => p.died === null && (p.notable || p.title)
+  const careers = idx.p.military?.careers ?? {};
+  const notables = soc.people.filter((p) => p.died === null && (p.notable || p.title || careers[String(p.id)]?.post)
     && (country < 0 || p.country === country) && (!needle || p.name.toLowerCase().includes(needle) || occupation(p.notable || p.occupation).includes(needle)))
     .sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || a.name.localeCompare(b.name));
   const migrations = soc.migrations.filter((m) => (country < 0 || m.to_country === country || m.from_country === country)
@@ -122,7 +123,7 @@ export default function PeopleView() {
               {notables.slice(0, 150).map((p) => (
                 <button key={p.id} type="button" className="family-card" onClick={() => select({ kind: "person", id: p.id })}>
                   <b>{p.name}</b>
-                  <span className="muted small">{p.title ? titleOf(p) : occupation(p.notable)}{p.home >= 0 ? ` · ${idx.name("settlement", p.home)}` : ""}</span>
+                  <span className="muted small">{p.title ? titleOf(p) : careers[String(p.id)]?.post ? careers[String(p.id)].post!.title : occupation(p.notable)}{p.home >= 0 ? ` · ${idx.name("settlement", p.home)}` : ""}</span>
                   <span className="small">aged {idx.p.presentYear - p.born}{p.family >= 0 ? ` · ${idx.name("family", p.family)}` : ""}</span>
                 </button>
               ))}

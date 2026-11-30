@@ -3,7 +3,8 @@
 
 export type Kind =
   | "country" | "settlement" | "figure" | "dynasty" | "event" | "landmark"
-  | "culture" | "religion" | "feature" | "province" | "faction" | "species" | "person" | "family";
+  | "culture" | "religion" | "feature" | "province" | "faction" | "species" | "person" | "family"
+  | "force" | "installation" | "equipment" | "firm";
 
 export interface Ref { kind: string; id: number; role?: string }
 export interface Selection { kind: Kind | "world"; id: number }
@@ -318,6 +319,90 @@ export interface HeritageData {
   contacts: { from: number; to: number; via: string; start: number; end: number; strength: number; event: number }[];
 }
 
+// ------------------------------------------------------------ military
+export interface MilForce {
+  id: number; country: number; kind: string; group: "service" | "agency" | "order" | "company"; service: string | null; parent: number;
+  founded: number; founding: { reason: string; event: number; reform?: boolean }; hq: number; authority: string; leader: number;
+  leader_title: string; personnel: { active?: number; reserve?: number }; structure: [string, number][]; recruitment: string;
+  status: string; history: number[]; reputation?: string; politics?: string; quality?: number;
+  estimates?: { country: number; low: number; high: number; confidence: string }[];
+  name: string; official?: string; native?: string | null; gloss?: string | null; text: string; notes?: string;
+}
+export interface MilInstallation {
+  id: number; kind: string; country: number; cell: number; settlement: number; built: number; builder: number; cause: number;
+  status: string; purpose: string; now: string; capacity: Record<string, number>; units: number[]; landmark: number; family: number;
+  facing?: number; commandant?: number; graduates?: number[];
+  history: { year: number; kind: string; event?: number; country?: number }[];
+  name: string; native?: string | null; gloss?: string | null; text: string; x: number; y: number; notes?: string;
+  named_for?: { figure?: number; why?: string; event?: number; feature?: number };
+}
+export interface MilUser { country: number; quantity: number; operational: number; since: number; source: string; reserve?: boolean; replaced_by?: number }
+export interface MilDesign {
+  id: number; key: string; category: string; domain: string; generation: number; country: number; introduced: number; line_since?: number;
+  model?: number; service: string; upkeep: number; unit_cost: number; maker: { firm?: number; installation?: number };
+  users: MilUser[]; exports: [number, number, number][]; produced: number; status: string; replaced_by: number; wars: number[];
+  relic: boolean; species?: number; beast?: string;
+  name: string; native?: string | null; gloss?: string | null; text: string; notes?: string;
+}
+export interface MilProgramme {
+  id: number; country: number; design: number; supplier: number; maker: { firm?: number; installation?: number }; start: number;
+  end: number | null; quantity: number; cost: number; status: string; cause: number; licence: boolean; crisis: number; reserve: boolean;
+  name?: string; gloss?: string;
+}
+export interface MilChronicle {
+  id: number; year: number; country: number; kind: string; causes: number[]; importance: number; text: string;
+  force?: number; agency?: number; installation?: number; design?: number; programme?: number; person?: number; war?: number;
+  target?: number; firm?: number; settlement?: number; landmark?: number; measures?: [string, string][]; trigger?: string;
+}
+export interface MilWarSide {
+  role: string; countries: number[]; forces: Record<string, number>; commanders: [number, number, number][];
+  killed: number; wounded: number; disease: number; losses: { design?: number; label?: string; count: number }[];
+}
+export interface MilWar {
+  war: number; start: number; end: number | null; tech: string; sides: MilWarSide[];
+  battles: { battle: number; year: number; kind: string; victor: number; casualties: number }[];
+  civilians: number; transfers: [number, number, number][]; treaty: number; terms: string[]; outcome: string; winner: number;
+  objective: string; objective_data: Record<string, any>; cost: Record<string, number>; debt: string[]; reforms: number[]; text: string;
+}
+export interface MilCountry {
+  emblem?: string | null;
+  country: number; model: string; commander_in_chief: number; forces: number[]; installations: number[]; timeline: number[];
+  doctrine: { primary: string; secondary: string[]; scores: Record<string, { score: number; reasons: [number, string, number[]][] }>;
+    history: { year: number; doctrine: string; cause: number }[] };
+  personnel: { active: number; reserve: number; professional: number; conscripts: number; militia: number; officers: number;
+    intake: number; veterans: number; veteran_wars: [number, number][]; recruitment: string; service_months: number | null;
+    obligation: string | null; challenges: string[]; share: number; split: Record<string, number> };
+  finance: { budget: number; share_gdp: number; share_state: number; split: Record<string, number>; debt_events: number[];
+    debt_ratio?: number; domestic: number; imported: number; dependence: number; top_supplier: number; suppliers: [number, number][];
+    customers: [number, number][]; exports: number; makers: [string, number][]; embargoed: number[]; stockpile_days: number; producer: boolean };
+  culture: {
+    decorations: { kind: string; founded: number; figure?: number | null; war?: number; name?: string; native?: string | null; gloss?: string | null }[];
+    holidays: { kind: string; since: number; force?: number; event: number }[];
+    memorials: { kind: string; settlement: number; event: number; built: number; landmark?: number }[];
+    associations: { kind: string; founded: number; event: number; result: string; members: number | null; stance: string; name?: string }[];
+    songs: { kind: string; year: number; event: number; name?: string; gloss?: string }[];
+    traditions: string[]; movements: { faction: number; kind: string }[];
+    attitude: { label: string; score: number; reasons: [string, number][] }; benefits: string;
+  };
+  assessment: { indicators: Record<string, number | null>; theoretical: number; operational: number; strengths: string[];
+    weaknesses: string[]; notes: string[]; ageing: number[] };
+  notables: { commanders: [number, number, number, number][]; veterans: number[] };
+  text: { overview?: string; doctrine?: string; personnel?: string; industry?: string; culture?: string; assessment?: string };
+}
+export interface MilCareer {
+  post: { force?: number; installation?: number; title: string; since: number } | null;
+  entries: { year: number; kind: string; force?: number; installation?: number; war?: number; battle?: number; title?: string; decoration?: string }[];
+  text: string;
+}
+export interface MilIssue { severity: "error" | "warning" | "note"; code: string; text: string; country?: number; equipment?: number;
+  installation?: number; force?: number; person?: number }
+export interface Military {
+  countries: Record<string, MilCountry>; forces: MilForce[]; installations: MilInstallation[]; equipment: MilDesign[];
+  programmes: MilProgramme[]; chronicle: MilChronicle[]; wars: Record<string, MilWar>; careers: Record<string, MilCareer>;
+  world: { active: number; reserve: number; budget: number; tech: string; at_war: number[]; exporters: [number, number][] };
+  issues: MilIssue[];
+}
+
 export interface WorldPayload {
   id: string; name: string; config: Record<string, any>; generator: string; presentYear: number; calendar: string;
   eras: Era[]; world: Record<string, any>; setting: { key: string; label: string; tiers: string[] };
@@ -337,6 +422,7 @@ export interface WorldPayload {
   news?: { items: NewsItem[]; outlets: NewsOutlet[] } | null;
   society?: Society | null;
   heritage?: { edges: [number, number, number][]; summary: Record<string, { own: number; adopted: number; given: number }> } | null;
+  military?: Military | null;
   relations: Relation[];
   disputes: { claimant: number; holder: number; settlements: number[]; since: number; events: number[] }[];
   tensions: Tension[];

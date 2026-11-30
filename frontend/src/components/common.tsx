@@ -15,6 +15,8 @@ export interface Nav {
   openEconomy?: (country?: number) => void;
   /** Open a town's plan, districts and places in the main view. */
   openCity?: (settlement: number) => void;
+  /** Switch to the Military tab, optionally straight to one country's armed forces. */
+  openMilitary?: (country?: number) => void;
 }
 export const NavContext = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavContext)!;

@@ -79,7 +79,7 @@ def build_languages(cfg: WorldConfig, cul: Cultures, hist: History):
 
 
 def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: History, pres=None, wl=None, soc=None,
-                   cit=None, her=None) -> Names:
+                   cit=None, her=None, mil=None) -> Names:
     seed = cfg.stage_seed("naming")
     setting = get_setting(cfg.setting)
     cultures = hist.cultures or cul.cultures
@@ -370,6 +370,8 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             out["events"][str(ev.id)] = {"name": name}
 
     # ------------------------------------------------------------ landmarks
+    # the first built keeps a name; a later one that would share it takes a word from its own town, or the town's name
+    landmark_names: set[str] = set()
     for lm in hist.landmarks:
         spec = lm.name_spec or {}
         L = lang(spec.get("culture", 0))
@@ -398,6 +400,11 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
             name = f"the Monument to {tok('event', evn)}"
         elif t in ("bridge", "palace", "tower") and fig >= 0:
             name = f"{tok('figure', fig)}'s {t.replace('_', ' ').title()}"
+        if name in landmark_names:
+            name = _distinct_landmark(name, native, spec.get("concept", "great"), t, s, L,
+                                      out["settlements"].get(str(lm.settlement), {}), landmark_names,
+                                      Rng(derive_seed(seed, "landmark-name", lm.id)))
+        landmark_names.add(name)
         out["landmarks"][str(lm.id)] = {"name": name}
 
     # ------------------------------------------------------------ provinces, factions, roads
@@ -467,8 +474,36 @@ def generate_names(cfg: WorldConfig, geo: Geography, cul: Cultures, hist: Histor
         from .city_names import city_names
         city_names(cit, out, lang, hist, seed, setting)
 
+    # ------------------------------------------------------------ armed forces, bases, equipment, honours
+    if mil is not None and mil.countries:
+        from .military_names import military_names
+        military_names(mil, out, lang, hist, wl, seed, setting, geo=geo)
+
     out["calendar"] = {"abbr": hist.calendar, "epoch_event": 0 if hist.events else -1}
     return Names(data=dict(out))
+
+
+LANDMARK_MODIFIERS = ["high", "old", "new", "red", "white", "black", "grey", "stone", "golden", "little", "long", "bright"]
+
+
+def _distinct_landmark(name: str, native: str, concept: str, kind: str, town: str, L, town_names: dict, taken: set,
+                       r: Rng) -> str:
+    """Another name for a landmark whose usual name is already taken: a native word built on its town's own roots (the
+    town of West Bay gives a West Bridge), then generic ones, then the town's name, then New, then ordinals."""
+    cands: list[str] = []
+    if native and native in name and kind not in ("temple", "shrine"):
+        mods = [c for c in ((town_names.get("etymology") or {}).get("concepts") or []) if c != concept]
+        mods += sorted((m for m in LANDMARK_MODIFIERS if m != concept and m not in mods), key=lambda _: r.random())
+        cands += [name.replace(native, L.compound([m, concept]), 1) for m in mods]
+    if town not in name:
+        cands.append(f"{name} at {town}")
+    stem = name[4:] if name.startswith("the ") else name
+    cands += [f"the New {stem}", f"the New {stem} at {town}"]
+    cands += [f"the {o.strip()} {stem}" for o in ORDINALS[2:]]
+    for c in cands:
+        if c not in taken:
+            return c
+    return f"{name} ({len(taken)})"
 
 
 HOUSE_CONCEPTS = ["stone", "oak", "wolf", "eagle", "iron", "river", "hill", "gold", "silver", "sun", "star", "bear", "ash",

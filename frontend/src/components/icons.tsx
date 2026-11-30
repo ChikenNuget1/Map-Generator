@@ -82,5 +82,5 @@ export default function Icon({ name, size = 18, label, className }: { name: stri
 export const KIND_ICON: Record<string, string> = {
   country: "flag", settlement: "home", figure: "person", dynasty: "crown", event: "scroll", landmark: "temple",
   culture: "users", religion: "sparkles", feature: "mountain", world: "globe", province: "map", faction: "flag",
-  species: "paw",
+  species: "paw", force: "shield", installation: "castle", equipment: "gear", firm: "coins", person: "person", family: "home",
 };

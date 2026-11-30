@@ -113,6 +113,8 @@ def test_names_are_unique_where_readers_compare_them(deep_world):
         key = (fa["country"], N["factions"][str(fa["id"])]["name"])
         assert key not in seen, f"duplicate faction name in country {fa['country']}: {key[1]}"
         seen.add(key)
+    landmarks = [v["name"] for v in N["landmarks"].values()]
+    assert len(landmarks) == len(set(landmarks)), "no two landmarks share a name"
 
 
 def test_each_invention_is_invented_once(deep_world):

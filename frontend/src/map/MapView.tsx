@@ -3,6 +3,7 @@ import Icon from "../components/icons";
 import type { Selection } from "../types";
 import { WorldIndex, fmtPop, titleCase } from "../world";
 import { BaseMode, MapRenderer, Overlays, View } from "./render";
+import { INSTALLATION_KIND, INSTALLATION_STATUS, installationAt } from "../components/military/labels";
 
 interface Props {
   idx: WorldIndex;
@@ -16,7 +17,7 @@ interface Props {
   highlightRoute: number;
 }
 
-interface Hover { x: number; y: number; cell: number; settlement: number }
+interface Hover { x: number; y: number; cell: number; settlement: number; installation: number }
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -50,6 +51,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
       selectedFeature: sel.kind === "feature" ? sel.id : -1,
       highlightRoute: st.highlightRoute, hoverCell: st.hover?.cell ?? -1,
       hoverSettlement: st.hover?.settlement ?? -1, relationTint: st.relationTint,
+      selectedInstallation: sel.kind === "installation" ? sel.id : -1, hoverInstallation: st.hover?.installation ?? -1,
     };
   };
 
@@ -72,7 +74,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
       c.width = cw;
       c.height = ch;
     }
-    renderer.draw(c.getContext("2d")!, w, h, dpr, view.current, { ...renderState(), hoverCell: -1, hoverSettlement: -1 });
+    renderer.draw(c.getContext("2d")!, w, h, dpr, view.current, { ...renderState(), hoverCell: -1, hoverSettlement: -1, hoverInstallation: -1 });
     cache.current = { canvas: c, view: { ...view.current }, key };
     scheduleWarm();
   };
@@ -251,7 +253,22 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     return best;
   };
 
+  const installationNear = (sx: number, sy: number): number => {
+    const M = idx.p.military;
+    if (!overlays.military || !M) return -1;
+    const v = view.current;
+    let best = -1, bd = 8 * 8;
+    for (const i of M.installations) {
+      if (!installationAt(i, year, idx.p.presentYear)) continue;
+      const d = (i.x * v.scale + v.tx - sx) ** 2 + (i.y * v.scale + v.ty - sy) ** 2;
+      if (d < bd) { bd = d; best = i.id; }
+    }
+    return best;
+  };
+
   const selectAt = (sx: number, sy: number) => {
+    const inst = installationNear(sx, sy);
+    if (inst >= 0) return onSelect({ kind: "installation", id: inst });
     const sid = settlementNear(sx, sy);
     if (sid >= 0) return onSelect({ kind: "settlement", id: sid });
     const [wx, wy] = toWorld(sx, sy);
@@ -298,9 +315,11 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     const [wx, wy] = toWorld(sx, sy);
     const inside = wx >= 0 && wy >= 0 && wx <= idx.p.map.width && wy <= idx.p.map.height;
     const cell = inside ? renderer.cellAt(wx, wy) : -1;
-    const settlement = settlementNear(sx, sy);
-    if (!hover || hover.cell !== cell || hover.settlement !== settlement || Math.abs(hover.x - sx) + Math.abs(hover.y - sy) > 2) {
-      setHover({ x: sx, y: sy, cell, settlement });
+    const installation = installationNear(sx, sy);
+    const settlement = installation >= 0 ? -1 : settlementNear(sx, sy);
+    if (!hover || hover.cell !== cell || hover.settlement !== settlement || hover.installation !== installation
+        || Math.abs(hover.x - sx) + Math.abs(hover.y - sy) > 2) {
+      setHover({ x: sx, y: sy, cell, settlement, installation });
     }
   };
 
@@ -343,6 +362,17 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
     if (!hover || hover.cell < 0 || drag.current) return null;
     const m = idx.p.map;
     const c = hover.cell;
+    if (hover.installation >= 0 && idx.p.military) {
+      const i = idx.p.military.installations[hover.installation];
+      return (
+        <>
+          <b>{idx.plain(i.name)}</b>
+          <span className="tip-row">{INSTALLATION_KIND[i.kind]} · built {i.built}</span>
+          <span className="tip-row">{idx.name("country", i.country)}{i.status !== "active" ? ` · ${INSTALLATION_STATUS[i.status]}` : ""}</span>
+          <span className="tip-hint">Click to open</span>
+        </>
+      );
+    }
     if (hover.settlement >= 0) {
       const s = idx.settlement(hover.settlement);
       const owner = idx.ownerAt(s, year);
@@ -392,7 +422,7 @@ export default function MapView({ idx, mode, overlays, year, selection, onSelect
         onPointerUp={onPointerUp}
         onPointerLeave={() => { drag.current = null; setHover(null); }}
         onKeyDown={onKeyDown}
-        style={{ cursor: drag.current?.moved ? "grabbing" : hover?.settlement !== undefined && hover.settlement >= 0 ? "pointer" : "grab" }}
+        style={{ cursor: drag.current?.moved ? "grabbing" : (hover?.settlement ?? -1) >= 0 || (hover?.installation ?? -1) >= 0 ? "pointer" : "grab" }}
       />
       {tooltip && hover && <div className="map-tooltip floating" style={tipStyle}>{tooltip}</div>}
       <div className="map-controls floating">

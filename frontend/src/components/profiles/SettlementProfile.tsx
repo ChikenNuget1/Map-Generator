@@ -1,4 +1,5 @@
 import type { Settlement } from "../../types";
+import { InstallationsHere } from "../military/MilitaryProfiles";
 import { fmtNum, fmtPop, titleCase } from "../../world";
 import { Chip, EntityLink, Facts, RichText, Section, Sparkline, Stat, StatGrid, Tabs, useNav } from "../common";
 import Icon from "../icons";
@@ -94,6 +95,7 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
           {news.map((it) => <NewsCard key={it.id} it={it} />)}
         </Section>
       )}
+      {idx.p.military && <InstallationsHere sid={s.id} />}
       {s.landmarks.length > 0 && (
         <Section title="Landmarks">
           <div className="event-chain">

@@ -811,3 +811,44 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .matrix tbody th { text-align: left; white-space: nowrap; font-weight: 500; position: sticky; left: 0; background: var(--surface); }
 .matrix .corner { text-align: left; color: var(--muted); font-weight: 500; vertical-align: bottom; }
 .heritage-name.plain { font-size: 14.5px; font-weight: 500; margin: 4px 0 2px; line-height: 1.5; }
+
+/* ------------------------------------------------------------ military */
+:root { --lane-military: #6b3fa0; --mil-theo: color-mix(in srgb, var(--series-1) 28%, var(--surface-2)); }
+:root[data-theme="dark"] { --lane-military: #b591e6; --mil-theo: color-mix(in srgb, var(--series-1) 35%, var(--surface-2)); }
+.timeline-track { height: 120px; }
+.tl-dot.tl-mil { border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
+.tl-dot.tl-mil:hover { transform: translate(-50%, -50%) rotate(45deg) scale(1.5); }
+.mil-paper { display: grid; gap: 6px; margin: 4px 0 12px; }
+.mil-paper-row, .power-row { display: grid; grid-template-columns: minmax(90px, 140px) 1fr 64px; gap: 10px; align-items: center; font-size: 13.5px; }
+.mil-paper-row .bar-track, .power-row .bar-track, .mil-indicators .bar-track { position: relative; height: 10px; }
+.mil-paper-row .bar, .power-row .bar, .mil-indicators .bar { position: absolute; left: 0; top: 0; bottom: 0; display: block; border-radius: 0 4px 4px 0; }
+.bar.theo, .swatch.theo { background: var(--mil-theo); }
+.bar.oper { background: var(--series-1); }
+.mil-indicators .bar { background: var(--series-1); }
+.mil-indicators { display: grid; gap: 5px; margin: 0; }
+.mil-indicators > div { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 10px; align-items: center; font-size: 13.5px; }
+.mil-indicators dt { color: var(--ink-2); }
+.mil-indicators dd { margin: 0; display: grid; grid-template-columns: 1fr 30px; gap: 8px; align-items: center; }
+.mil-indicators .strong dt { color: var(--ink); font-weight: 600; }
+.mil-indicators .weak dt { color: var(--muted); }
+.mil-indicators .num, .power-row .num, .mil-paper-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.power-list { display: grid; gap: 6px; }
+.mil-kit-group h4 { margin: 10px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.mil-chronicle li.imp-1 { color: var(--ink-2); }
+.mil-chronicle li.imp-3 > span:last-child { font-weight: 550; }
+.mil-detail .detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.mil-detail .detail-head h3 { margin: 0; font-family: var(--serif); font-size: 22px; }
+.card-grid.wide { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 10px; }
+.doctrine-card { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.doctrine-card h4 { margin: 0 0 6px; font-size: 15px; }
+.doctrine-card p { margin: 6px 0 0; }
+.war-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0; }
+.war-side { border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; }
+.war-side.won { border-color: var(--tone-good); }
+.war-side h4 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.war-side p { margin: 4px 0 0; }
+.data-table.compact td, .data-table.compact th { padding: 4px 6px; }
+.military-view .filter-row { margin-bottom: 8px; }
+.mil-paper-row .bar-track, .power-row .bar-track, .mil-indicators .bar-track { display: block; }
+.military-view .econ-tabs { flex-wrap: wrap; }
+.mil-paper-row .bar, .power-row .bar, .mil-indicators .bar { margin: 0; height: auto; }

@@ -18,6 +18,7 @@ export const LANES = [
   { name: "Politics", colour: "var(--lane-politics)" },
   { name: "Culture & trade", colour: "var(--lane-culture)" },
   { name: "Calamity", colour: "var(--lane-calamity)" },
+  { name: "Military", colour: "var(--lane-military)" },
 ];
 const LANE_TOP = 26;
 const LANE_H = 17;
@@ -29,6 +30,7 @@ export default function Timeline({ year, selection }: { year: number; selection:
   const [onlySelected, setOnlySelected] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [tip, setTip] = useState<{ e: WorldEvent; left: string } | null>(null);
+  const [mtip, setMtip] = useState<{ text: string; year: number; left: string } | null>(null);
   const yearRef = useRef(year);
   yearRef.current = year;
   const span = p.presentYear;
@@ -42,6 +44,18 @@ export default function Timeline({ year, selection }: { year: number; selection:
     }
     return p.entities.events.filter((e) => e.importance >= minImp && e.year >= 1);
   }, [p, minImp, onlySelected, focusKey, idx, selection]);
+  // the military chronicle: for the selection when it has one, otherwise the most important entries
+  const military = useMemo(() => {
+    const M = p.military;
+    if (!M) return [];
+    if (onlySelected && focusKey) return (idx.chronicleOf.get(focusKey) || []).map((i) => M.chronicle[i]);
+    return M.chronicle.filter((e) => e.importance >= Math.min(3, minImp));
+  }, [p, minImp, onlySelected, focusKey, idx]);
+  const milTarget = (e: { force?: number; agency?: number; installation?: number; design?: number; country: number }): Selection =>
+    e.installation !== undefined && e.installation !== null ? { kind: "installation", id: e.installation }
+      : e.design !== undefined && e.design !== null ? { kind: "equipment", id: e.design }
+        : e.force !== undefined && e.force !== null ? { kind: "force", id: e.force }
+          : e.agency !== undefined && e.agency !== null ? { kind: "force", id: e.agency } : { kind: "country", id: e.country };
 
   // playback: sweep the year forward, roughly 25 seconds for the whole history
   useEffect(() => {
@@ -83,13 +97,13 @@ export default function Timeline({ year, selection }: { year: number; selection:
             <option value={3}>Major events</option><option value={4}>Turning points</option>
           </select>
         )}
-        <span className="muted small">{events.length} events</span>
+        <span className="muted small">{events.length} events{military.length ? ` · ${military.length} military` : ""}</span>
       </div>
       <div className="timeline-body">
         <div className="lane-labels" aria-hidden="true" style={{ paddingTop: LANE_TOP - 9 }}>
           {LANES.map((l) => <div key={l.name} style={{ height: LANE_H }}><i style={{ background: l.colour }} />{l.name}</div>)}
         </div>
-        <div className="timeline-track" onMouseLeave={() => setTip(null)}>
+        <div className="timeline-track" onMouseLeave={() => { setTip(null); setMtip(null); }}>
           {p.eras.map((e, i) => (
             <div key={e.key} className={`era era-${i % 2}`} style={{ left: pct(e.start), width: `${((e.end - e.start + 1) / span) * 100}%` }}>
               <span>{e.label}</span>
@@ -107,6 +121,15 @@ export default function Timeline({ year, selection }: { year: number; selection:
                 style={{ left: pct(e.year), top: LANE_TOP + lane * LANE_H, background: LANES[lane].colour, width: d, height: d }} />
             );
           })}
+          {military.map((e) => {
+            const d = 5 + e.importance * 1.4;
+            return (
+              <button key={`m${e.id}`} className="tl-dot tl-mil" tabIndex={-1} aria-label={`${e.year}: ${idx.plain(e.text)}`}
+                onMouseEnter={() => setMtip({ text: idx.plain(e.text), year: e.year, left: pct(e.year) })}
+                onClick={() => select(milTarget(e))}
+                style={{ left: pct(e.year), top: LANE_TOP + 4 * LANE_H, background: LANES[4].colour, width: d, height: d }} />
+            );
+          })}
           <div className="tl-cursor" style={{ left: pct(Math.min(year, p.presentYear)) }} />
           <div className="tl-axis" aria-hidden="true">
             {ticks.map((t) => <span key={t} style={{ left: pct(t) }}>{t}</span>)}
@@ -114,6 +137,11 @@ export default function Timeline({ year, selection }: { year: number; selection:
           {tip && (
             <div className="tl-tip floating" style={{ left: tip.left, top: LANE_TOP + (LANE_OF[tip.e.type] ?? 2) * LANE_H - 8 }}>
               <b>{tip.e.year}</b> · {idx.plain(tip.e.name || tip.e.title)}
+            </div>
+          )}
+          {mtip && (
+            <div className="tl-tip floating" style={{ left: mtip.left, top: LANE_TOP + 4 * LANE_H - 8 }}>
+              <b>{mtip.year}</b> · {mtip.text}
             </div>
           )}
         </div>
