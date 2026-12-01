@@ -99,10 +99,11 @@ export function Chip({ children, colour, title, outline }: { children: ReactNode
   );
 }
 
-export function Stat({ label, icon, value, sub }: { label: string; icon?: string; value: ReactNode; sub?: ReactNode }) {
+/** A key figure: label, value and a short note, laid out as a row of a ruled table. */
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <div className="stat">
-      <div className="stat-label">{icon && <Icon name={icon} size={14} />}{label}</div>
+      <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
       {sub && <div className="stat-sub">{sub}</div>}
     </div>
@@ -114,7 +115,7 @@ export function StatGrid({ children }: { children: ReactNode }) {
 }
 
 /** Accessible tabs (arrow keys move between tabs). */
-export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; content: () => ReactNode; hidden?: boolean }[]; initial?: string }) {
+export function Tabs({ tabs, initial, label = "Sections" }: { tabs: { id: string; label: string; content: () => ReactNode; hidden?: boolean }[]; initial?: string; label?: string }) {
   const visible = tabs.filter((t) => !t.hidden);
   const [active, setActive] = useState(initial && visible.some((t) => t.id === initial) ? initial : visible[0]?.id);
   const base = useId();
@@ -158,16 +159,16 @@ export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; con
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: "smooth" });
   };
   const onKey = (e: React.KeyboardEvent, i: number) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = visible[(i + (e.key === "ArrowRight" ? 1 : visible.length - 1)) % visible.length];
+    const j = tabKey(e, i, visible.length);
+    if (j < 0) return;
+    const next = visible[j];
     setActive(next.id);
     document.getElementById(`${base}-tab-${next.id}`)?.focus();
   };
   return (
     <>
       <div className={`tabs-bar${more.left ? " more-left" : ""}${more.right ? " more-right" : ""}`}>
-        <div className="tabs" role="tablist" ref={strip} onScroll={measure}>
+        <div className="tabs" role="tablist" aria-label={label} ref={strip} onScroll={measure}>
           {visible.map((t, i) => (
             <button key={t.id} id={`${base}-tab-${t.id}`} role="tab" aria-selected={t.id === current?.id}
               aria-controls={`${base}-panel`} tabIndex={t.id === current?.id ? 0 : -1}
@@ -184,6 +185,38 @@ export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; con
   );
 }
 
+/** Arrow keys move between tabs, Home and End jump to the ends; returns the tab to move to, or -1. */
+function tabKey(e: React.KeyboardEvent, i: number, n: number): number {
+  const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (j >= 0) e.preventDefault();
+  return j;
+}
+
+/** Section tabs whose choice lives with the caller (views that remember their tab). Pair with ``tabPanel``. */
+export function TabStrip<T extends string>({ tabs, active, onChange, label, base }: {
+  tabs: readonly (readonly [T, string])[]; active: T; onChange: (t: T) => void; label: string; base: string;
+}) {
+  return (
+    <div className="tabs" role="tablist" aria-label={label}>
+      {tabs.map(([k, text], i) => (
+        <button key={k} type="button" id={`${base}-tab-${k}`} role="tab" aria-selected={active === k} aria-controls={`${base}-panel`}
+          tabIndex={active === k ? 0 : -1} onClick={() => onChange(k)}
+          onKeyDown={(e) => {
+            const j = tabKey(e, i, tabs.length);
+            if (j < 0) return;
+            onChange(tabs[j][0]);
+            document.getElementById(`${base}-tab-${tabs[j][0]}`)?.focus();
+          }}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Props for the panel that a ``TabStrip`` controls. */
+export function tabPanel(base: string, active: string) {
+  return { role: "tabpanel", id: `${base}-panel`, "aria-labelledby": `${base}-tab-${active}`, tabIndex: 0 } as const;
+}
+
 export function ShareList({ rows }: { rows: { label: ReactNode; share: number; colour?: string }[] }) {
   return (
     <div className="share-list">
@@ -198,10 +231,13 @@ export function ShareList({ rows }: { rows: { label: ReactNode; share: number; c
   );
 }
 
-export function Callout({ severity = 1, icon = "alert", children }: { severity?: number; icon?: string; children: ReactNode }) {
+const SEVERITY_LABEL: Record<number, string> = { 3: "Serious", 2: "Concern" };
+
+/** A note set off by a rule in the margin; how serious it is is said in words, not by colour alone. */
+export function Callout({ severity = 1, children }: { severity?: number; icon?: string; children: ReactNode }) {
   return (
     <div className={`callout sev-${severity}`}>
-      <Icon name={icon} size={16} />
+      {SEVERITY_LABEL[severity] && <span className="sev">{SEVERITY_LABEL[severity]}</span>}
       <div>{children}</div>
     </div>
   );
@@ -217,8 +253,8 @@ export function Sparkline({ points, height = 70, label }: { points: [number, num
   const d = points.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ");
   return (
     <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "Population over time"} preserveAspectRatio="none">
-      <path d={`${d} L${sx(x1)},${height - 2} L${sx(x0)},${height - 2} Z`} fill="var(--accent-soft)" />
-      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      <path d={`${d} L${sx(x1)},${height - 2} L${sx(x0)},${height - 2} Z`} fill="var(--data)" opacity={0.14} />
+      <path d={d} fill="none" stroke="var(--data)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

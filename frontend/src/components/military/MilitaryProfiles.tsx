@@ -77,10 +77,10 @@ export function CountryMilitary({ cid, full = false, onOpen }: { cid: number; fu
     <div className="mil-country">
       <p className="lead"><RichText text={prof.text.overview} /></p>
       <StatGrid>
-        <Stat label="Under arms" icon="shield" value={fmtCount(p.active)} sub={`${(p.share * 100).toFixed(1)}% of the people`} />
-        <Stat label="Reserves" icon="users" value={fmtCount(p.reserve)} sub={RECRUITMENT[p.recruitment] ?? p.recruitment} />
-        <Stat label="Defence budget" icon="coins" value={fmtMoney(fin.budget)} sub={`${(fin.share_gdp * 100).toFixed(1)}% of output · ${currency}`} />
-        <Stat label="Strength" icon="swords" value={`${prof.assessment.operational}`} sub={`ready · ${prof.assessment.theoretical} on paper`} />
+        <Stat label="Under arms" value={fmtCount(p.active)} sub={`${(p.share * 100).toFixed(1)}% of the people`} />
+        <Stat label="Reserves" value={fmtCount(p.reserve)} sub={RECRUITMENT[p.recruitment] ?? p.recruitment} />
+        <Stat label="Defence budget" value={fmtMoney(fin.budget)} sub={`${(fin.share_gdp * 100).toFixed(1)}% of output · ${currency}`} />
+        <Stat label="Strength" value={`${prof.assessment.operational}`} sub={`ready · ${prof.assessment.theoretical} on paper`} />
       </StatGrid>
       {!full && onOpen && <button className="btn" onClick={onOpen}><Icon name="shield" size={16} />Open the full military profile</button>}
       <Section title="Forces" right={<span className="muted small">{MODEL[prof.model]} · doctrine: {DOCTRINE[prof.doctrine.primary]}</span>}>
@@ -93,7 +93,7 @@ export function CountryMilitary({ cid, full = false, onOpen }: { cid: number; fu
       <Section title="Capability"><Assessment a={prof.assessment} /><p className="prose"><RichText text={prof.text.assessment} /></p></Section>
       <Section title="Doctrine">
         <div className="reasons" style={{ marginBottom: 6 }}>
-          <Chip colour="var(--series-1)">{DOCTRINE[prof.doctrine.primary]}</Chip>
+          <Chip>{DOCTRINE[prof.doctrine.primary]}</Chip>
           {prof.doctrine.secondary.map((k) => <Chip key={k} outline>{DOCTRINE[k]}</Chip>)}
         </div>
         <p className="prose"><RichText text={prof.text.doctrine} /></p>

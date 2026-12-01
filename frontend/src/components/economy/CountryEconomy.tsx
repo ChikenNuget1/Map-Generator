@@ -65,10 +65,10 @@ export default function CountryEconomy({ cid, onBack, onGood }: { cid: number; o
       </div>
 
       <StatGrid>
-        <Stat label="Output" icon="coins" value={fmtMoney(gdp)} sub={`${currency} a year`} />
-        <Stat label="Per person" icon="users" value={fmtMoney(st.gdp_per_capita)} sub={ec.growth !== null ? `${fmtSigned(ec.growth, 2)}% a year over 50 years` : currency} />
-        <Stat label="Living standard" icon="home" value={`${ec.living.index}/100`} sub={`${fmtPct(ec.living.poverty)} live in poverty`} />
-        <Stat label="Inequality" icon="scroll" value={ec.living.gini.toFixed(2)} sub="Gini index (0 = equal, 1 = one person owns all)" />
+        <Stat label="Output" value={fmtMoney(gdp)} sub={`${currency} a year`} />
+        <Stat label="Per person" value={fmtMoney(st.gdp_per_capita)} sub={ec.growth !== null ? `${fmtSigned(ec.growth, 2)}% a year over 50 years` : currency} />
+        <Stat label="Living standard" value={`${ec.living.index}/100`} sub={`${fmtPct(ec.living.poverty)} live in poverty`} />
+        <Stat label="Inequality" value={ec.living.gini.toFixed(2)} sub="Gini index (0 = equal, 1 = one person owns all)" />
       </StatGrid>
 
       {ec.issues.length > 0 && (
@@ -109,19 +109,19 @@ export default function CountryEconomy({ cid, onBack, onGood }: { cid: number; o
 
       <Section title="Public finance">
         <StatGrid>
-          <Stat label="Revenue" icon="coins" value={fmtPct(b.tax_take)} sub={`of output · ${fmtMoney(revTotal)} ${currency}`} />
-          <Stat label="Balance" icon="scroll" value={`${fmtSigned((b.balance / gdp) * 100)}%`} sub={b.balance >= 0 ? "surplus, share of output" : "deficit, share of output"} />
-          <Stat label="Public debt" icon="alert" value={fmtPct(b.debt_ratio)} sub={`of output · ${fmtMoney(b.debt)} ${currency}`} />
-          <Stat label="Borrowing cost" icon="clock" value={`${b.interest_rate}%`} sub={`rated ${b.rating}`} />
+          <Stat label="Revenue" value={fmtPct(b.tax_take)} sub={`of output · ${fmtMoney(revTotal)} ${currency}`} />
+          <Stat label="Balance" value={`${fmtSigned((b.balance / gdp) * 100)}%`} sub={b.balance >= 0 ? "surplus, share of output" : "deficit, share of output"} />
+          <Stat label="Public debt" value={fmtPct(b.debt_ratio)} sub={`of output · ${fmtMoney(b.debt)} ${currency}`} />
+          <Stat label="Borrowing cost" value={`${b.interest_rate}%`} sub={`rated ${b.rating}`} />
         </StatGrid>
         <div className="econ-grid">
           <div>
             <h4 className="econ-sub">Where the money comes from</h4>
-            <ShareList rows={rev.map(([k, v]) => ({ label: sentence(k), share: v / revTotal, colour: "var(--series-1)" }))} />
+            <ShareList rows={rev.map(([k, v]) => ({ label: sentence(k), share: v / revTotal, colour: "var(--data)" }))} />
           </div>
           <div>
             <h4 className="econ-sub">Where it goes</h4>
-            <ShareList rows={spend.map(([k, v]) => ({ label: sentence(k), share: v / spendTotal, colour: "var(--series-2)" }))} />
+            <ShareList rows={spend.map(([k, v]) => ({ label: sentence(k), share: v / spendTotal, colour: "var(--data)" }))} />
           </div>
         </div>
         {(b.debt_events.length > 0 || b.defaults.length > 0) && (
@@ -134,12 +134,12 @@ export default function CountryEconomy({ cid, onBack, onGood }: { cid: number; o
 
       <Section title="Money and prices">
         <StatGrid>
-          <Stat label={`Value of the ${c.currency || "currency"}`} icon="coins"
+          <Stat label={`Value of the ${c.currency || "currency"}`}
             value={cid === refCountry ? "Reference" : ec.currency.peg !== null ? "Pegged" : ec.currency.rate.toLocaleString(undefined, { maximumSignificantDigits: 3 })}
             sub={cid === refCountry ? "other money is measured against it" : `${c.currency || "units"} per ${currency}`} />
-          <Stat label="Inflation" icon="alert" value={`${ec.inflation}%`} sub="a year" />
-          <Stat label="Cost of living" icon="home" value={`${fmtSigned((ec.price_level - 1) * 100, 0)}%`} sub="against world prices" />
-          <Stat label="A labourer's day" icon="person" value={`${ec.living.daily_wage.toLocaleString(undefined, { maximumSignificantDigits: 3 })}`} sub={c.currency || "local money"} />
+          <Stat label="Inflation" value={`${ec.inflation}%`} sub="a year" />
+          <Stat label="Cost of living" value={`${fmtSigned((ec.price_level - 1) * 100, 0)}%`} sub="against world prices" />
+          <Stat label="A labourer's day" value={`${ec.living.daily_wage.toLocaleString(undefined, { maximumSignificantDigits: 3 })}`} sub={c.currency || "local money"} />
         </StatGrid>
         {issuer && (
           <p className="small">Issued by <RichText text={issuer.name} />, founded {issuer.founded}; it handles {fmtMoney(issuer.turnover)} {currency} of public money a year.</p>
@@ -164,7 +164,7 @@ export default function CountryEconomy({ cid, onBack, onGood }: { cid: number; o
         <Section title={`Firms and institutions (${firms.length})`}>
           {firms.length ? (
             <BarList rows={firms.slice(0, 10).map((f) => ({
-              key: f.id, value: f.turnover, display: fmtMoney(f.turnover), colour: "var(--series-1)",
+              key: f.id, value: f.turnover, display: fmtMoney(f.turnover), colour: "var(--data)",
               title: `${FIRM_KIND[f.kind]} · ${f.industry}`,
               label: <span><RichText text={f.name} /><span className="muted small"> · {FIRM_KIND[f.kind]}</span></span>,
             }))} />

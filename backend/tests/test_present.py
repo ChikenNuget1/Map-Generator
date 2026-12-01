@@ -61,6 +61,43 @@ def test_roads_run_over_land_between_settlements(world):
         assert all(geo.water[c] == 0 for c in r["cells"])
 
 
+def _joined(towns, links):
+    parent = {t: t for t in towns}
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+    for a, b in links:
+        if a in parent and b in parent:
+            parent[find(a)] = find(b)
+    return len({find(t) for t in towns}) <= 1
+
+
+def test_every_country_is_joined_by_its_own_roads(world, modern_world):
+    """Towns of a country on one landmass are linked by roads between its own towns (not only through foreign ones);
+    its parts on other islands are reached by sea lanes."""
+    for w in (world, modern_world):
+        h, p, geo = w.history, w.present, w.geography
+        alive = _alive(h)
+        owner = {s.id: s.owners[-1][0] for s in h.settlements if s.ruined is None and s.owners[-1][0] in alive}
+        roads = [(r["from"], r["to"]) for r in p.roads]
+        lanes = [(l["from"], l["to"]) for l in p.sea_lanes]
+        for c in alive:
+            towns = [s for s, o in owner.items() if o == c]
+            by_land: dict[int, list[int]] = {}
+            for t in towns:
+                by_land.setdefault(int(geo.landmass[h.settlements[t].cell]), []).append(t)
+            for part in by_land.values():
+                assert _joined(part, roads), f"country {c} has towns no road of its own reaches: {part}"
+            land_of = {t: int(geo.landmass[h.settlements[t].cell]) for t in towns}
+            assert _joined(list(by_land), [(land_of[a], land_of[b]) for a, b in lanes + roads if a in land_of and b in land_of])
+        for r in p.roads:
+            if r.get("link") == "national":
+                assert owner.get(r["from"]) == owner.get(r["to"])
+        assert p.world.get("road_links")
+
+
 def test_narrative_tokens_resolve(world):
     h = world.history
     sizes = {"country": len(h.countries), "settlement": len(h.settlements), "figure": len(h.figures),

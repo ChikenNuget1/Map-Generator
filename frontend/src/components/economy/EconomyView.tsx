@@ -2,7 +2,7 @@
 import { useId, useMemo, useState } from "react";
 import type { CountryEconomy as CE, Firm, SectorKey } from "../../types";
 import { fmtPop, titleCase } from "../../world";
-import { Callout, Chip, EntityLink, RichText, Section, ShareList, Stat, StatGrid, useNav } from "../common";
+import { Callout, Chip, EntityLink, RichText, Section, ShareList, Stat, StatGrid, TabStrip, tabPanel, useNav } from "../common";
 import Icon from "../icons";
 import PriceChart from "../PriceChart";
 import { EventList } from "../profiles/EventList";
@@ -37,25 +37,15 @@ export default function EconomyView({ focus, setFocus }: { focus: EconomyFocus; 
   }
   const openCountry = (cid: number) => setFocus({ tab: "countries", country: cid, good: null });
   const openGood = (g: string) => setFocus({ tab: "goods", country: null, good: g });
-  const onKey = (e: React.KeyboardEvent, i: number) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0];
-    setFocus({ ...focus, tab: next });
-    document.getElementById(`${base}-tab-${next}`)?.focus();
-  };
   return (
     <div className="economy-view">
       <div className="econ-inner">
         <WorldHeader />
-        <div className="tabs econ-tabs" role="tablist" aria-label="Economy sections">
-          {TABS.map(([k, label], i) => (
-            <button key={k} id={`${base}-tab-${k}`} role="tab" aria-selected={focus.tab === k} aria-controls={`${base}-panel`}
-              tabIndex={focus.tab === k ? 0 : -1} onKeyDown={(e) => onKey(e, i)}
-              onClick={() => setFocus({ tab: k, country: k === "countries" ? null : focus.country, good: k === "goods" ? null : focus.good })}>{label}</button>
-          ))}
+        <div className="econ-tabs">
+          <TabStrip tabs={TABS} active={focus.tab} label="Economy sections" base={base}
+            onChange={(k) => setFocus({ tab: k, country: k === "countries" ? null : focus.country, good: k === "goods" ? null : focus.good })} />
         </div>
-        <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${focus.tab}`} className="econ-panel">
+        <div {...tabPanel(base, focus.tab)} className="econ-panel">
           {focus.tab === "overview" && <Overview openCountry={openCountry} openGood={openGood} />}
           {focus.tab === "countries" && (focus.country !== null
             ? <CountryEconomy cid={focus.country} onBack={() => setFocus({ ...focus, country: null })} onGood={openGood} />
@@ -81,15 +71,15 @@ function WorldHeader() {
   const largest = refCountry;
   return (
     <header className="econ-header">
-      <div className="entity-kind"><Icon name="coins" size={14} />Economy</div>
+      <div className="entity-kind">Economy</div>
       <h2 className="entity-title">The world economy</h2>
       <div className="entity-subtitle">{idx.p.world.era} · {E.world.regime} · all money in the <i>{currency}</i> of <EntityLink kind="country" id={refCountry} /></div>
       <div className="econ-stats">
-        <Stat label="World output" icon="coins" value={fmtMoney(E.world.gdp)} sub={`${currency} a year`} />
-        <Stat label="Trade" icon="link" value={fmtPct(E.world.openness, 1)} sub={`of output · ${fmtMoney(E.world.trade)}`} />
-        <Stat label="Workforce" icon="users" value={fmtPop(E.world.workforce)} sub={`${countries.length} economies`} />
-        <Stat label="Largest economy" icon="flag" value={<EntityLink kind="country" id={largest} />} sub={fmtMoney(idx.country(largest).stats!.gdp)} />
-        <Stat label="Best living standard" icon="home" value={<EntityLink kind="country" id={Number(best[0])} />} sub={`${fmtPct(best[1].living.poverty)} in poverty`} />
+        <Stat label="World output" value={fmtMoney(E.world.gdp)} sub={`${currency} a year`} />
+        <Stat label="Trade" value={fmtPct(E.world.openness, 1)} sub={`of output · ${fmtMoney(E.world.trade)}`} />
+        <Stat label="Workforce" value={fmtPop(E.world.workforce)} sub={`${countries.length} economies`} />
+        <Stat label="Largest economy" value={<EntityLink kind="country" id={largest} />} sub={fmtMoney(idx.country(largest).stats!.gdp)} />
+        <Stat label="Best living standard" value={<EntityLink kind="country" id={Number(best[0])} />} sub={`${fmtPct(best[1].living.poverty)} in poverty`} />
       </div>
     </header>
   );
@@ -116,7 +106,7 @@ function Overview({ openCountry, openGood }: { openCountry: (c: number) => void;
         </Section>
         <Section title="Largest economies" right={<span className="muted small">output, {currency} a year</span>}>
           <BarList rows={ranked.slice(0, 8).map((cid) => ({
-            key: cid, value: idx.country(cid).stats!.gdp, display: fmtMoney(idx.country(cid).stats!.gdp), colour: "var(--series-1)",
+            key: cid, value: idx.country(cid).stats!.gdp, display: fmtMoney(idx.country(cid).stats!.gdp), colour: "var(--data)",
             label: <button type="button" className="link" onClick={() => openCountry(cid)}>{idx.name("country", cid)}</button>,
           }))} />
         </Section>
@@ -225,14 +215,14 @@ function GoodDetail({ g, onBack, openCountry }: { g: string; onBack: () => void;
         </div>
       </div>
       <StatGrid>
-        <Stat label="World price" icon="coins" value={`${fmtSigned((v.price - 1) * 100, 0)}%`} sub="against its long-run normal" />
-        <Stat label="Produced" icon="gear" value={fmtMoney(v.supply)} sub={`${currency} a year`} />
-        <Stat label="Traded" icon="link" value={fmtPct(v.supply > 0 ? v.traded / v.supply : 0)} sub="of production crosses a border" />
-        <Stat label="Going short" icon="alert" value={short.length} sub={short.length === 1 ? "country" : "countries"} />
+        <Stat label="World price" value={`${fmtSigned((v.price - 1) * 100, 0)}%`} sub="against its long-run normal" />
+        <Stat label="Produced" value={fmtMoney(v.supply)} sub={`${currency} a year`} />
+        <Stat label="Traded" value={fmtPct(v.supply > 0 ? v.traded / v.supply : 0)} sub="of production crosses a border" />
+        <Stat label="Going short" value={short.length} sub={short.length === 1 ? "country" : "countries"} />
       </StatGrid>
       <div className="econ-grid">
         <Section title="Who makes it">
-          <ShareList rows={v.producers.map(([cid, sh]) => ({ label: <button type="button" className="link" onClick={() => openCountry(cid)}>{idx.name("country", cid)}</button>, share: sh, colour: "var(--series-1)" }))} />
+          <ShareList rows={v.producers.map(([cid, sh]) => ({ label: <button type="button" className="link" onClick={() => openCountry(cid)}>{idx.name("country", cid)}</button>, share: sh, colour: "var(--data)" }))} />
         </Section>
         <Section title="What it costs where" right={<span className="muted small">local price against world price</span>}>
           <DivergingBars posLabel="Dearer" negLabel="Cheaper"
@@ -242,7 +232,7 @@ function GoodDetail({ g, onBack, openCountry }: { g: string; onBack: () => void;
       </div>
       {flows.length > 0 && (
         <Section title="Where it travels">
-          <BarList rows={flows.map((f) => ({ key: `${f.exporter}-${f.importer}`, value: f.goods[g], display: fmtMoney(f.goods[g]), colour: "var(--series-1)",
+          <BarList rows={flows.map((f) => ({ key: `${f.exporter}-${f.importer}`, value: f.goods[g], display: fmtMoney(f.goods[g]), colour: "var(--data)",
             label: <span><EntityLink kind="country" id={f.exporter} /> → <EntityLink kind="country" id={f.importer} /></span> }))} />
         </Section>
       )}
@@ -281,7 +271,7 @@ function TradeTab({ openCountry, openGood }: { openCountry: (c: number) => void;
               label: <button type="button" className="link" onClick={() => openCountry(b.cid)}>{idx.name("country", b.cid)}</button> }))} />
         </Section>
         <Section title="Most traded goods" right={<span className="muted small">{currency} a year</span>}>
-          <BarList rows={byGood.map(([g, v]) => ({ key: g, value: v.traded, display: fmtMoney(v.traded), colour: "var(--series-1)",
+          <BarList rows={byGood.map(([g, v]) => ({ key: g, value: v.traded, display: fmtMoney(v.traded), colour: "var(--data)",
             label: <button type="button" className="link" onClick={() => openGood(g)}>{v.label}</button> }))} />
         </Section>
       </div>
@@ -312,12 +302,12 @@ function FinanceTab({ openCountry }: { openCountry: (c: number) => void }) {
     <>
       <div className="econ-grid">
         <Section title="Public debt" right={<span className="muted small">share of output</span>}>
-          <BarList rows={debtRows.map((r) => ({ key: r.cid, value: r.debt, display: fmtPct(r.debt), colour: "var(--series-2)",
+          <BarList rows={debtRows.map((r) => ({ key: r.cid, value: r.debt, display: fmtPct(r.debt), colour: "var(--data)",
             label: <button type="button" className="link" onClick={() => openCountry(r.cid)}>{r.name}</button> }))} />
         </Section>
         <Section title="Tax take" right={<span className="muted small">revenue as share of output</span>}>
           <BarList rows={[...rows].sort((a, b) => b.ec.budget.tax_take - a.ec.budget.tax_take).slice(0, 10).map((r) => ({
-            key: r.cid, value: r.ec.budget.tax_take, display: fmtPct(r.ec.budget.tax_take), colour: "var(--series-1)",
+            key: r.cid, value: r.ec.budget.tax_take, display: fmtPct(r.ec.budget.tax_take), colour: "var(--data)",
             label: <button type="button" className="link" onClick={() => openCountry(r.cid)}>{r.name}</button> }))} />
         </Section>
       </div>

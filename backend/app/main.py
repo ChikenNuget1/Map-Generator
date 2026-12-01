@@ -23,6 +23,7 @@ from worldgen.culture.inspirations import INSPIRATION_GROUPS
 from worldgen.payload import build_payload, build_city, build_heritage
 from worldgen.pipeline import (REGENERABLE, generate_world, missing_additive_stages, needs_name_refresh, refresh,
                                regenerate)
+from worldgen.road_links import needs_road_links, upgrade_saved_roads
 from worldgen.settings import SETTINGS
 
 from .llm import LLMError, build_fact_sheet, get_provider, validate
@@ -50,10 +51,8 @@ def _summary(world) -> dict:
 _world_cache: dict = {}
 
 
-def _payload_bytes(world_id: str) -> bytes:
-    with _payload_lock:
-        if world_id in _payload_cache:
-            return _payload_cache[world_id]
+def _load_upgraded(world_id: str):
+    """A saved world, brought up to date with anything added since it was saved (and saved again if it changed)."""
     world = store.load_world(world_id)
     if world is None:
         raise HTTPException(404, "World not found")
@@ -61,19 +60,37 @@ def _payload_bytes(world_id: str) -> bytes:
         # species named before names came from world languages: rename them in place, same seeds, nothing else moves
         world = refresh(world, ["naming", "narrative"])
         store.save_world(world_id, world, _summary(world))
+    if needs_road_links(world):
+        # worlds saved before every country's towns had to be joined by its own roads: add the missing roads and lanes
+        upgrade_saved_roads(world)
+        store.save_world(world_id, world, _summary(world))
     extra = missing_additive_stages(world)
     if extra:
         # stages added since this world was saved, which only add material (e.g. the news)
         world = refresh(world, extra)
         store.save_world(world_id, world, _summary(world))
-    data = json.dumps(build_payload(world, world_id, store.overrides(world_id)), separators=(",", ":")).encode()
+    return world
+
+
+def _keep_world(world_id: str, world) -> None:
     with _payload_lock:
-        _payload_cache[world_id] = data
+        _world_cache.pop(world_id, None)
         _world_cache[world_id] = world
         while len(_world_cache) > 2:
             _world_cache.pop(next(iter(_world_cache)))
+
+
+def _payload_bytes(world_id: str) -> bytes:
+    with _payload_lock:
+        if world_id in _payload_cache:
+            return _payload_cache[world_id]
+    world = _load_upgraded(world_id)
+    data = json.dumps(build_payload(world, world_id, store.overrides(world_id)), separators=(",", ":")).encode()
+    with _payload_lock:
+        _payload_cache[world_id] = data
         while len(_payload_cache) > 4:
             _payload_cache.pop(next(iter(_payload_cache)))
+    _keep_world(world_id, world)
     return data
 
 
@@ -88,9 +105,10 @@ def _world(world_id: str):
     with _payload_lock:
         if world_id in _world_cache:
             return _world_cache[world_id]
-    _payload_bytes(world_id)
-    with _payload_lock:
-        return _world_cache.get(world_id)
+    # the payload may still be cached after the world itself was dropped to make room for others: load it again
+    world = _load_upgraded(world_id)
+    _keep_world(world_id, world)
+    return world
 
 
 # ----------------------------------------------------------------------- meta

@@ -25,7 +25,8 @@ function Ramp({ stops, unit, ticks }: { stops: [number, RGB][]; unit: string; ti
 
 export default function Legend({ mode }: { mode: BaseMode }) {
   const { idx } = useNav();
-  const [open, setOpen] = useState(true);
+  // on a phone the legend starts folded so the map stays visible
+  const [open, setOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 760);
   const [symbols, setSymbols] = useState(false);
 
   const biomes = useMemo(() => {

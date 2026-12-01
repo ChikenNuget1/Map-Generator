@@ -96,13 +96,13 @@ export default function WorldOverview() {
 
   return (
     <div className="profile">
-      <div className="entity-kind"><Icon name="globe" size={14} />World</div>
+      <div className="entity-kind">World</div>
       <h2 className="entity-title" style={{ marginTop: 6 }}>{p.name}</h2>
       <div className="entity-subtitle">{p.setting.label} · {p.world.era} · {p.presentYear} {p.calendar}</div>
 
       {tips && (
         <div className="tips card">
-          <h3><Icon name="compass" size={18} />Start exploring</h3>
+          <h3>Start exploring</h3>
           <ul>
             <li>Click any country or town on the map, or a name in the text.</li>
             <li>Press <b>play</b> on the timeline to watch {p.presentYear} years of borders unfold.</li>
@@ -114,14 +114,14 @@ export default function WorldOverview() {
       )}
 
       <StatGrid>
-        <Stat label="People" icon="users" value={fmtPop(p.world.population)} sub={`${p.world.settlements} settlements`} />
-        <Stat label="States" icon="flag" value={p.world.countries} sub={`${fallen.length} have vanished`} />
-        <Stat label="Recorded history" icon="scroll" value={`${p.presentYear} yrs`} sub={`${p.entities.events.length.toLocaleString()} events`} />
-        <Stat label="Era" icon="clock" value={p.world.era} sub={p.world.tech_label} />
+        <Stat label="People" value={fmtPop(p.world.population)} sub={`${p.world.settlements} settlements`} />
+        <Stat label="States" value={p.world.countries} sub={`${fallen.length} have vanished`} />
+        <Stat label="Recorded history" value={`${p.presentYear} yrs`} sub={`${p.entities.events.length.toLocaleString()} events`} />
+        <Stat label="Era" value={p.world.era} sub={p.world.tech_label} />
       </StatGrid>
       <button className="btn" style={{ marginTop: 10 }} onClick={() => select(interesting[Math.floor(Math.random() * interesting.length)])}
         disabled={!interesting.length}>
-        <Icon name="dice" size={16} />Take me somewhere interesting
+        Show me a random place
       </button>
 
       <Section title="The world today">

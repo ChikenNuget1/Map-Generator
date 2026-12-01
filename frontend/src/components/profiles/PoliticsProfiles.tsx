@@ -44,11 +44,11 @@ export function ProvinceProfile({ pv }: { pv: Province }) {
           {pv.frontier && <Chip outline>Frontier</Chip>}
         </>} />
       <StatGrid>
-        <Stat label="Population" icon="users" value={fmtPop(pv.population)}
+        <Stat label="Population" value={fmtPop(pv.population)}
           sub={`${Math.round((pv.urban_population / Math.max(1, pv.population)) * 100)}% in towns`} />
-        <Stat label="Area" icon="map" value={`${fmtPop(pv.area_km2)} km²`}
+        <Stat label="Area" value={`${fmtPop(pv.area_km2)} km²`}
           sub={country?.stats ? `${Math.round((pv.area_km2 / Math.max(1, country.stats.area_km2)) * 100)}% of the country` : undefined} />
-        <Stat label="Seat" icon="castle" value={<EntityLink kind="settlement" id={pv.seat} />} sub={`${towns.length} settlements`} />
+        <Stat label="Seat" value={<EntityLink kind="settlement" id={pv.seat} />} sub={`${towns.length} settlements`} />
       </StatGrid>
       <p className="lead"><RichText text={pv.text?.description} /></p>
       <Facts rows={[
@@ -115,8 +115,8 @@ export function FactionProfile({ fa }: { fa: Faction }) {
           {fa.founded ? <Chip>Since {fa.founded}</Chip> : null}
         </>} />
       <StatGrid>
-        <Stat label="Influence" icon="users" value={`${fa.influence}%`} sub={`rank ${all.findIndex((x) => x.id === fa.id) + 1} of ${all.length}`} />
-        {fa.leader >= 0 && <Stat label="Leader" icon="person" value={<EntityLink kind="figure" id={fa.leader} />} />}
+        <Stat label="Influence" value={`${fa.influence}%`} sub={`rank ${all.findIndex((x) => x.id === fa.id) + 1} of ${all.length}`} />
+        {fa.leader >= 0 && <Stat label="Leader" value={<EntityLink kind="figure" id={fa.leader} />} />}
       </StatGrid>
       <p className="lead"><RichText text={fa.text?.description} /></p>
       <Section title="What it wants">

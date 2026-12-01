@@ -1,10 +1,9 @@
 // The People tab: the population of the world. Families and houses, notable people, migrations, and a census of
 // each nation. People and families open in the details panel.
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Family } from "../../types";
 import { fmtNum } from "../../world";
-import { EntityLink, Section, Stat, StatGrid, useNav } from "../common";
-import Icon from "../icons";
+import { EntityLink, Section, Stat, StatGrid, TabStrip, tabPanel, useNav } from "../common";
 import CountryPeople, { ClassBar } from "./CountryPeople";
 import { InfluenceMatrix } from "../culture/Heritage";
 import { FAMILY_KIND, MIGRATION, STATUS, occupation, titleOf } from "./labels";
@@ -18,6 +17,7 @@ export default function PeopleView() {
   const { idx, select } = useNav();
   const soc = idx.p.society;
   const [tab, setTab] = useState<Tab>("overview");
+  const tabBase = useId();
   const alive = useMemo(() => idx.p.entities.countries.filter((c) => c.ended === null && c.stats).sort((a, b) => a.name.localeCompare(b.name)), [idx]);
   const [country, setCountry] = useState<number>(-1);
   const [kind, setKind] = useState<string>("great");
@@ -55,21 +55,20 @@ export default function PeopleView() {
   return (
     <div className="people-view">
       <div className="people-head">
-        <h2><Icon name="users" size={20} /> People of {idx.p.name}</h2>
-        <div className="segmented" role="tablist" aria-label="People sections">
-          {TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}
-        </div>
+        <div className="entity-kind">People</div>
+        <h2 className="entity-title">People of {idx.p.name}</h2>
+        <TabStrip tabs={TABS} active={tab} onChange={setTab} label="People sections" base={tabBase} />
       </div>
-      <div className="people-body">
+      <div className="people-body" {...tabPanel(tabBase, tab)}>
         {tab === "overview" && (
           <>
             <StatGrid>
-              <Stat label="People recorded" icon="person" value={fmtNum(soc.people.length)} sub={`${fmtNum(living_n)} living`} />
-              <Stat label="Families" icon="home" value={fmtNum(soc.families.length)}
+              <Stat label="People recorded" value={fmtNum(soc.people.length)} sub={`${fmtNum(living_n)} living`} />
+              <Stat label="Families" value={fmtNum(soc.families.length)}
                 sub={`${soc.families.filter((f) => f.kind === "royal" || f.kind === "noble").length} royal and noble`} />
-              <Stat label="Migrations" icon="compass" value={fmtNum(soc.migrations.length)}
+              <Stat label="Migrations" value={fmtNum(soc.migrations.length)}
                 sub={`${soc.migrations.filter((m) => m.status === "ongoing").length} under way`} />
-              <Stat label="Communities" icon="users" value={fmtNum(soc.communities.length)} sub="minorities left by migration" />
+              <Stat label="Communities" value={fmtNum(soc.communities.length)} sub="minorities left by migration" />
             </StatGrid>
             <Section title="The world's classes">
               <ClassBar classes={soc.demographics.world.classes} labels={soc.classes.labels} />

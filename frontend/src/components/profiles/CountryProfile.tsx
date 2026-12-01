@@ -149,8 +149,8 @@ export default function CountryProfile({ c }: { c: Country }) {
         <button className="btn" onClick={() => openEconomy(c.id)}><Icon name="coins" size={16} />Full economy: budget, money, goods and trade</button>
       )}
       <StatGrid>
-        <Stat label="Output" icon="coins" value={fmtPop(st.gdp)} sub={`${money} a year`} />
-        <Stat label="Per person" icon="users" value={fmtNum(st.gdp_per_capita)} sub={money} />
+        <Stat label="Output" value={fmtPop(st.gdp)} sub={`${money} a year`} />
+        <Stat label="Per person" value={fmtNum(st.gdp_per_capita)} sub={money} />
       </StatGrid>
       {(st.output_history || []).length > 2 && (
         <Section title="Output over time">
@@ -189,8 +189,8 @@ export default function CountryProfile({ c }: { c: Country }) {
     <>
       <p className="lead"><RichText text={c.text.military} /></p>
       <StatGrid>
-        <Stat label="Personnel" icon="shield" value={fmtNum(st.military.personnel)} />
-        <Stat label="Relative strength" icon="swords" value={`${st.military.strength_index}/100`} sub="strongest state = 100" />
+        <Stat label="Personnel" value={fmtNum(st.military.personnel)} />
+        <Stat label="Relative strength" value={`${st.military.strength_index}/100`} sub="strongest state = 100" />
       </StatGrid>
       <Facts rows={[
         ["Forces", st.military.composition.join(", ")],
@@ -271,10 +271,10 @@ export default function CountryProfile({ c }: { c: Country }) {
         </>} />
       {st ? (
         <StatGrid>
-          <Stat label="Population" icon="users" value={fmtPop(st.population)} sub={`${st.density}/km²`} />
-          <Stat label="Area" icon="map" value={`${fmtPop(st.area_km2)} km²`} sub={`${st.settlements.length} settlements`} />
-          <Stat label="Capital" icon="castle" value={<EntityLink kind="settlement" id={capital} />} sub={idx.govLabel(govNow)} />
-          <Stat label="Ruler" icon="crown" value={<EntityLink kind="figure" id={ruler[0]} />} sub={`${idx.title(ruler[0], c.id, ruler[1])} since ${ruler[1]}`} />
+          <Stat label="Population" value={fmtPop(st.population)} sub={`${st.density}/km²`} />
+          <Stat label="Area" value={`${fmtPop(st.area_km2)} km²`} sub={`${st.settlements.length} settlements`} />
+          <Stat label="Capital" value={<EntityLink kind="settlement" id={capital} />} sub={idx.govLabel(govNow)} />
+          <Stat label="Ruler" value={<EntityLink kind="figure" id={ruler[0]} />} sub={`${idx.title(ruler[0], c.id, ruler[1])} since ${ruler[1]}`} />
         </StatGrid>
       ) : (
         <>

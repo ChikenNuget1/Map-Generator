@@ -1,11 +1,11 @@
 // A town as a place: its plan (districts round the core, the sea where the coast is, the river along its course, roads
 // towards real neighbours, walls round the districts that existed when they rose), each district's story, and its
 // landmarks, facilities, businesses, great houses, streets and local history.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { api } from "../../api";
 import type { City, CityDistrict, CityPlace } from "../../types";
 import { fmtNum } from "../../world";
-import { Chip, EntityLink, RichText, Section, Stat, StatGrid, useNav } from "../common";
+import { Chip, EntityLink, RichText, Section, Stat, StatGrid, TabStrip, tabPanel, useNav } from "../common";
 import Icon from "../icons";
 import { ClassBar } from "../people/CountryPeople";
 import { occupation } from "../people/labels";
@@ -38,6 +38,7 @@ export default function CityView({ sid, onBack }: { sid: number; onBack: () => v
   const [sel, setSel] = useState(0);
   const [place, setPlace] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("districts");
+  const tabBase = useId();
   const [cat, setCat] = useState<string>("all");
   const [show, setShow] = useState<Record<string, boolean>>({ landmark: true, memorial: true, facility: false, business: false, residence: true });
   const s = idx.settlement(sid);
@@ -94,12 +95,10 @@ export default function CityView({ sid, onBack }: { sid: number; onBack: () => v
         </aside>
       </div>
       <div className="city-tabs">
-        <div className="segmented" role="tablist" aria-label="Town sections">
-          {([["districts", `Districts (${city.districts.length})`], ["places", `Places (${city.places.length})`],
-            ["streets", `Streets (${city.streets.length})`], ["history", `Local history (${city.history.length})`]] as [Tab, string][]).map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>
-          ))}
-        </div>
+        <TabStrip tabs={[["districts", `Districts (${city.districts.length})`], ["places", `Places (${city.places.length})`],
+          ["streets", `Streets (${city.streets.length})`], ["history", `Local history (${city.history.length})`]] as [Tab, string][]}
+          active={tab} onChange={setTab} label="Town sections" base={tabBase} />
+        <div {...tabPanel(tabBase, tab)}>
         {tab === "districts" && (
           <table className="data-table">
             <thead><tr><th>District</th><th>Kind</th><th>Since</th><th>State</th><th className="num">People</th><th>Homes</th></tr></thead>
@@ -149,6 +148,7 @@ export default function CityView({ sid, onBack }: { sid: number; onBack: () => v
               {h.district !== undefined && h.district >= 0 && h.kind !== "district_founded" && h.kind !== "event" ? null : null}</span></li>
           ))}</ol>
         )}
+        </div>
       </div>
     </div>
   );
@@ -241,8 +241,8 @@ function DistrictPanel({ d, city, onPlace }: { d: CityDistrict; city: City; onPl
       <div className="city-sub"><span className={`status-dot st-${d.status}`} />{DISTRICT_STATUS[d.status] ?? d.status}
         <span className="muted">· since {d.founded > 0 ? d.founded : "time out of mind"}</span></div>
       <StatGrid>
-        <Stat label="People" icon="users" value={fmtNum(d.population)} />
-        <Stat label="Homes" icon="home" value={HOUSING[d.housing] ?? d.housing} sub={d.mixed ? `with ${(HOUSING[d.mixed] ?? d.mixed).toLowerCase()}` : undefined} />
+        <Stat label="People" value={fmtNum(d.population)} />
+        <Stat label="Homes" value={HOUSING[d.housing] ?? d.housing} sub={d.mixed ? `with ${(HOUSING[d.mixed] ?? d.mixed).toLowerCase()}` : undefined} />
       </StatGrid>
       <div className="wealth-row small"><span>Wealth</span>
         <span className="wealth-bar" aria-label={`wealth ${Math.round(d.wealth * 100)} of 100`}><span style={{ width: `${Math.max(3, d.wealth * 100)}%` }} /></span>

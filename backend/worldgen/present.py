@@ -26,6 +26,7 @@ from .present_phase2 import build_factions, build_provinces, output_histories, r
 from .movement import REACH, build_costs, reach_bonus, reach_costs, weighted_catchments
 from .territory import map_colours, tidy_territory
 from .resources import RESOURCES, Resources
+from .road_links import VERSION as ROAD_LINKS, link_country_roads, link_island_lanes
 from .rng import Rng
 from .settings import GOVERNMENTS, TECH, get_setting
 
@@ -146,7 +147,13 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
 
     # ------------------------------------------------------------ infrastructure
     roads = _build_roads(geo, alive_s, sett_stats, cc, tiers, rng)
+    # every country's towns on a landmass joined by its own roads; its islands joined by sea
+    nation_of = {s.id: owner[s.id] for s in alive_s if owner[s.id] in alive_ids}
+    major_town = {s.id: (tiers.index(sett_stats[str(s.id)]["tier"]) if sett_stats[str(s.id)]["tier"] in tiers else 0) >= 2
+                  for s in alive_s}
+    roads += link_country_roads(geo, roads, alive_s, nation_of, territory, cc, major_town)
     sea_lanes = _build_sea_lanes(geo, alive_s, sett_stats)
+    sea_lanes += link_island_lanes(geo, sea_lanes, alive_s, nation_of, {c.id: c.capitals[-1][0] for c in alive_c if c.capitals})
 
     # ------------------------------------------------------------ countries
     land_nb: dict[int, set[int]] = defaultdict(set)
@@ -508,6 +515,7 @@ def generate_present(cfg: WorldConfig, geo: Geography, res: Resources, cul: Cult
         "vocabulary": {"road": tech["road"], "major_road": tech["major_road"], "navy": tech["navy"]},
         "unclaimed_land_share": round(float(np.mean(territory[land] < 0)), 3) if land.any() else 0.0,
         "border_tidy": tidy_report,
+        "road_links": ROAD_LINKS,
     }
     return Present(catchment=catch, territory=territory, countries={str(k): v for k, v in stats.items()},
                    settlements=sett_stats, relations=rel_list, disputes=disputes, tensions=tensions, roads=roads,

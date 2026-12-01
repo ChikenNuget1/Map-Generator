@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { api, LoreResult } from "../../api";
 import { RichText, useNav } from "../common";
-import Icon, { KIND_ICON } from "../icons";
+import Icon from "../icons";
 
 interface Props {
   kind: string;
@@ -36,7 +36,7 @@ export default function EntityHeader({ kind, id, name, kindLabel, subtitle, badg
 
   return (
     <header>
-      <div className="entity-kind"><Icon name={KIND_ICON[kind] || "sparkles"} size={14} />{kindLabel ?? kind}</div>
+      <div className="entity-kind">{kindLabel ?? kind}</div>
       <div className="entity-title-row">
         {badge}
         {editing ? (

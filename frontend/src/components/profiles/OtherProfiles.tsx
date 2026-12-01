@@ -22,10 +22,10 @@ export function FigureProfile({ f }: { f: Figure }) {
       <EntityHeader kind="figure" id={f.id} name={f.name} notes={f.notes} lore kindLabel={roles.length ? titleCase(roles.join(" · ")) : "Person"}
         subtitle={<span>{f.born > 0 ? f.born : "?"} – {f.died !== null ? f.died : "living"} {idx.p.calendar}</span>} />
       <StatGrid>
-        {reigns.length > 0 && <Stat label="Ruled" icon="crown" value={<EntityLink kind="country" id={reigns[0].c.id} />}
+        {reigns.length > 0 && <Stat label="Ruled" value={<EntityLink kind="country" id={reigns[0].c.id} />}
           sub={`${idx.title(f.id, reigns[0].c.id, reigns[0].r[1])}, ${reigns[0].r[1]}–${reigns[0].r[2] ?? "today"}`} />}
-        {reigns.length === 0 && f.polity >= 0 && <Stat label="Served" icon="flag" value={<EntityLink kind="country" id={f.polity} />} />}
-        <Stat label={f.died !== null ? "Lived" : "Age"} icon="calendar" value={`${age} years`} sub={f.death_cause && f.death_cause !== "natural" ? f.death_cause : undefined} />
+        {reigns.length === 0 && f.polity >= 0 && <Stat label="Served" value={<EntityLink kind="country" id={f.polity} />} />}
+        <Stat label={f.died !== null ? "Lived" : "Age"} value={`${age} years`} sub={f.death_cause && f.death_cause !== "natural" ? f.death_cause : undefined} />
       </StatGrid>
       <p className="lead"><RichText text={f.text?.description} /></p>
       {person ? <KinFacts p={person} /> : (
@@ -67,8 +67,8 @@ export function DynastyProfile({ d }: { d: Dynasty }) {
       <EntityHeader kind="dynasty" id={d.id} name={d.display || d.name} notes={d.notes} kindLabel="Ruling house"
         subtitle={<span>Founded {idx.year(d.founded)} in <EntityLink kind="country" id={d.polity} /></span>} />
       <StatGrid>
-        <Stat label="Founder" icon="person" value={<EntityLink kind="figure" id={d.founder} />} />
-        <Stat label="Rulers" icon="crown" value={rulers.length} sub={last ? `last: ${last.r[1]}–${last.r[2] ?? "today"}` : undefined} />
+        <Stat label="Founder" value={<EntityLink kind="figure" id={d.founder} />} />
+        <Stat label="Rulers" value={rulers.length} sub={last ? `last: ${last.r[1]}–${last.r[2] ?? "today"}` : undefined} />
       </StatGrid>
       <Facts rows={[
         ["Rose through", d.origin_event >= 0 ? <EntityLink kind="event" id={d.origin_event} /> : null],
@@ -131,8 +131,8 @@ export function CultureProfile({ c }: { c: Culture }) {
         badge={<span className="legend-swatch" style={{ width: 22, height: 22, marginTop: 8, background: rgb(...regionColour("culture", c.id)) }} aria-hidden="true" />}
         subtitle={<>{c.traits.map((t) => <Chip key={t}>{t}</Chip>)}</>} />
       <StatGrid>
-        <Stat label="Townsfolk" icon="users" value={fmtPop(settlements.reduce((a, s) => a + s.population, 0))} sub={`${settlements.length} settlements`} />
-        <Stat label="States" icon="flag" value={countries.filter((x) => x.ended === null).length} sub={`${countries.length} in all of history`} />
+        <Stat label="Townsfolk" value={fmtPop(settlements.reduce((a, s) => a + s.population, 0))} sub={`${settlements.length} settlements`} />
+        <Stat label="States" value={countries.filter((x) => x.ended === null).length} sub={`${countries.length} in all of history`} />
       </StatGrid>
       <Tabs tabs={[
         { id: "overview", label: "Overview", content: overview },
@@ -157,8 +157,8 @@ export function ReligionProfile({ r }: { r: Religion }) {
         badge={<span className="legend-swatch" style={{ width: 22, height: 22, marginTop: 8, background: rgb(...regionColour("religion", r.id)) }} aria-hidden="true" />}
         subtitle={<Chip>{r.structure}</Chip>} />
       <StatGrid>
-        <Stat label="Followed in" icon="home" value={settlements.length} sub="settlements" />
-        <Stat label="State faith of" icon="flag" value={followers.length} sub="countries" />
+        <Stat label="Followed in" value={settlements.length} sub="settlements" />
+        <Stat label="State faith of" value={followers.length} sub="countries" />
       </StatGrid>
       <p className="lead"><RichText text={r.text?.description} /></p>
       <Facts rows={[
@@ -198,8 +198,8 @@ export function FeatureProfile({ f }: { f: Feature }) {
     <div className="profile">
       <EntityHeader kind="feature" id={f.id} name={f.name} notes={f.notes} kindLabel={titleCase(f.kind)} />
       <StatGrid>
-        {measure && <Stat label={measure[0]} icon={f.kind === "river" ? "wave" : "ruler"} value={measure[1]} />}
-        <Stat label="Settlements" icon="home" value={near.length} sub={f.kind === "river" ? "on its banks" : undefined} />
+        {measure && <Stat label={measure[0]} value={measure[1]} />}
+        <Stat label="Settlements" value={near.length} sub={f.kind === "river" ? "on its banks" : undefined} />
       </StatGrid>
       <p className="lead"><RichText text={f.text?.description} /></p>
       <Facts rows={[

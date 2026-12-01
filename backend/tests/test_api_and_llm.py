@@ -36,6 +36,11 @@ def test_world_lifecycle(client):
     assert payload["entities"]["countries"][0]["name"] == "Testland", "user renames survive regeneration"
 
     assert client.post(f"/api/worlds/{wid}/lore/country/0").status_code == 503
+    # a town plan still opens after the world itself was dropped from memory while its payload stayed cached
+    import app.main as main
+    town = next(s["id"] for s in payload["entities"]["settlements"] if s.get("ruined") is None)
+    main._world_cache.clear()
+    assert client.get(f"/api/worlds/{wid}/cities/{town}").status_code == 200
     assert any(w["id"] == wid for w in client.get("/api/worlds").json())
     assert client.delete(f"/api/worlds/{wid}").status_code == 200
     assert client.get(f"/api/worlds/{wid}").status_code == 404

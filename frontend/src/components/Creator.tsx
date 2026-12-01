@@ -6,11 +6,6 @@ import Icon from "./icons";
 
 interface Props { meta: Meta; onOpen: (id: string) => void; theme: string; onToggleTheme: () => void }
 
-const SETTING_ICON: Record<string, string> = {
-  high_fantasy: "sparkles", low_fantasy: "feather", medieval: "castle", historical: "scroll", steampunk: "gear",
-  modern: "globe", scifi: "rocket", post_apocalyptic: "alert",
-};
-
 function qualitative(v: number): string {
   return v < 0.2 ? "Very low" : v < 0.4 ? "Low" : v < 0.6 ? "Moderate" : v < 0.8 ? "High" : "Very high";
 }
@@ -62,12 +57,13 @@ export default function Creator({ meta, onOpen, theme, onToggleTheme }: Props) {
 
   return (
     <div className="creator">
-      <div className="creator-top">
-        <span className="logo"><span className="logo-mark"><Icon name="compass" size={20} /></span>Worldbuilding Atlas</span>
+      <header className="creator-top">
+        <span className="logo">Worldbuilding Atlas</span>
         <button className="icon-btn" onClick={onToggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
           <Icon name={theme === "dark" ? "sun" : "moon"} />
         </button>
-      </div>
+      </header>
+      <main>
       <section className="creator-hero">
         <h1>Generate a world that existed long before you found it.</h1>
         <p>Mountains shape rivers, rivers place cities, cities found kingdoms, and kingdoms leave a recorded past
@@ -77,10 +73,20 @@ export default function Creator({ meta, onOpen, theme, onToggleTheme }: Props) {
       <div className="creator-grid">
         <div>
           <Step n={1} title="Setting" hint="The age and flavour of the world.">
-            <div className="setting-grid" role="radiogroup" aria-label="Setting">
+            <div className="setting-grid" role="radiogroup" aria-label="Setting" onKeyDown={(e) => {
+              // arrow keys move the choice, as in any group of radio buttons
+              const keys = Object.keys(meta.settings);
+              const i = keys.indexOf(config.setting);
+              const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+              if (!d) return;
+              e.preventDefault();
+              const next = keys[(i + d + keys.length) % keys.length];
+              set("setting", next);
+              (e.currentTarget.querySelector(`[data-setting="${next}"]`) as HTMLElement | null)?.focus();
+            }}>
               {Object.entries(meta.settings).map(([k, s]) => (
-                <button key={k} className="setting-card" role="radio" aria-checked={config.setting === k} onClick={() => set("setting", k)}>
-                  <Icon name={SETTING_ICON[k] || "globe"} size={22} className="setting-icon" />
+                <button key={k} type="button" className="setting-card" role="radio" aria-checked={config.setting === k} data-setting={k}
+                  tabIndex={config.setting === k ? 0 : -1} onClick={() => set("setting", k)}>
                   <b>{s.label}</b>
                   <span>{s.description}</span>
                 </button>
@@ -163,10 +169,10 @@ export default function Creator({ meta, onOpen, theme, onToggleTheme }: Props) {
             </ul>
             {error && <div className="error" role="alert">{error}</div>}
             <button className="btn btn-primary btn-lg" style={{ width: "100%" }} disabled={busy || !(config.inspirations || []).length} onClick={generate}>
-              <Icon name="sparkles" size={18} />Generate world
+              Generate world
             </button>
             <button className="btn btn-ghost" style={{ width: "100%", marginTop: 6 }} onClick={() => setConfig((c) => ({ ...c, ...randomConfig(meta) }))}>
-              <Icon name="dice" size={16} />Surprise me
+              Surprise me with settings
             </button>
             <p className="help" style={{ marginTop: 8 }}>
               {meta.llm.available ? `Optional AI prose is on (${meta.llm.model}) and is checked against the data.` : "Every description is written from the world's data; no AI service is needed."}
@@ -190,6 +196,7 @@ export default function Creator({ meta, onOpen, theme, onToggleTheme }: Props) {
           </div>
         </aside>
       </div>
+      </main>
 
       {busy && (
         <div className="generating" role="status" aria-live="polite">

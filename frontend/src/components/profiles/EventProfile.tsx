@@ -1,7 +1,7 @@
 import type { WorldEvent } from "../../types";
 import { fmtNum, titleCase } from "../../world";
 import { Chip, EntityLink, Facts, RichText, Section, useNav } from "../common";
-import Icon, { KIND_ICON } from "../icons";
+import Icon from "../icons";
 import EntityHeader from "./EntityHeader";
 import { EVENT_ICONS, EventList, eventColour } from "./EventList";
 import { MilitaryConsequences, WarRecord } from "../military/MilitaryProfiles";
@@ -89,7 +89,6 @@ export default function EventProfile({ e }: { e: WorldEvent }) {
         <div className="participants">
           {e.participants.map((p, i) => (
             <span key={i} className="participant">
-              <Icon name={KIND_ICON[p.kind] || "sparkles"} size={14} />
               <EntityLink kind={p.kind} id={p.id} />
               {p.role && <span className="role">{p.role}</span>}
             </span>

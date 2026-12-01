@@ -60,9 +60,8 @@ function Landing({ onOpen }: { onOpen: (b: Book) => void }) {
     mythic: list.filter((s) => s.kind === "magic").length,
   });
   const f = stats(fauna), p = stats(flora);
-  const card = (book: Book, s: ReturnType<typeof stats>, icon: string, blurb: string) => (
+  const card = (book: Book, s: ReturnType<typeof stats>, blurb: string) => (
     <button type="button" className={`book-card book-${book}`} onClick={() => onOpen(book)}>
-      <div className="book-spine" aria-hidden="true"><Icon name={icon} size={46} /></div>
       <div className="book-body">
         <div className="entity-kind">{book === "fauna" ? "Animals" : "Plants and fungi"}</div>
         <h3>{BOOK_LABEL[book]}</h3>
@@ -82,13 +81,13 @@ function Landing({ onOpen }: { onOpen: (b: Book) => void }) {
     <div className="wildlife-view">
       <div className="wl-inner">
         <header className="econ-header">
-          <div className="entity-kind"><Icon name="paw" size={14} />Wildlife</div>
+          <div className="entity-kind">Wildlife</div>
           <h2 className="entity-title">The living world of {idx.p.name}</h2>
           <p className="entity-subtitle">Every creature and plant here belongs to the land's climate and to its peoples' history: hunted, tamed, worshipped or lost.</p>
         </header>
         <div className="book-cards">
-          {card("fauna", f, "paw", "Beasts, birds, fish and crawling things: where they roam, what they eat, what people make of them and how they have fared.")}
-          {card("flora", p, "leaf", "Trees, flowers, crops and fungi: how they grow, what they are good for, and which ones have been cut away.")}
+          {card("fauna", f, "Beasts, birds, fish and crawling things: where they roam, what they eat, what people make of them and how they have fared.")}
+          {card("flora", p, "Trees, flowers, crops and fungi: how they grow, what they are good for, and which ones have been cut away.")}
         </div>
       </div>
     </div>
@@ -121,14 +120,12 @@ function Index({ book, onBook, onOpen }: { book: Book; onBook: (b: Book) => void
       <div className="wl-inner">
         <div className="wl-indexhead">
           <div>
-            <div className="entity-kind"><Icon name={book === "fauna" ? "paw" : "leaf"} size={14} />Wildlife</div>
+            <div className="entity-kind">Wildlife</div>
             <h2 className="entity-title">{BOOK_LABEL[book]}</h2>
           </div>
-          <div className="segmented" role="tablist" aria-label="Book">
+          <div className="segmented" role="group" aria-label="Book">
             {(["fauna", "flora"] as Book[]).map((b) => (
-              <button key={b} role="tab" aria-selected={book === b} aria-pressed={book === b} onClick={() => onBook(b)}>
-                <Icon name={b === "fauna" ? "paw" : "leaf"} size={15} />{BOOK_LABEL[b]}
-              </button>
+              <button key={b} type="button" aria-pressed={book === b} onClick={() => onBook(b)}>{BOOK_LABEL[b]}</button>
             ))}
           </div>
         </div>

@@ -175,12 +175,12 @@ export default function SettlementProfile({ s }: { s: Settlement }) {
           {!ruined && <span>{owner >= 0 ? <>in <EntityLink kind="country" id={owner} /></> : "Independent"}</span>}
         </>} />
       <StatGrid>
-        <Stat label="Population" icon="users" value={ruined ? "Abandoned" : fmtNum(s.population)}
+        <Stat label="Population" value={ruined ? "Abandoned" : fmtNum(s.population)}
           sub={ruined ? idx.year(s.ruined) : st.growth_100y !== null && st.growth_100y !== undefined ? `${st.growth_100y > 0 ? "+" : ""}${Math.round(st.growth_100y * 100)}% in a century` : undefined} />
-        <Stat label="Founded" icon="calendar" value={s.founded > 0 ? s.founded : "Ancient"} sub={s.founded > 0 ? idx.p.calendar : "before records"} />
-        <Stat label="Founders" icon="flag" value={s.founder_polity >= 0 ? <EntityLink kind="country" id={s.founder_polity} /> : <EntityLink kind="culture" id={s.founder_culture} />}
+        <Stat label="Founded" value={s.founded > 0 ? s.founded : "Ancient"} sub={s.founded > 0 ? idx.p.calendar : "before records"} />
+        <Stat label="Founders" value={s.founder_polity >= 0 ? <EntityLink kind="country" id={s.founder_polity} /> : <EntityLink kind="culture" id={s.founder_culture} />}
           sub={s.founding_event >= 0 ? "see founding event" : undefined} />
-        <Stat label="Changed hands" icon="swords" value={`${Math.max(0, distinctOwners.length - 1)} times`} sub={distinctOwners.length > 1 ? `${distinctOwners.length} rulers` : "never conquered"} />
+        <Stat label="Changed hands" value={`${Math.max(0, distinctOwners.length - 1)} times`} sub={distinctOwners.length > 1 ? `${distinctOwners.length} rulers` : "never conquered"} />
       </StatGrid>
       <Tabs tabs={[
         { id: "overview", label: "Overview", content: overview },

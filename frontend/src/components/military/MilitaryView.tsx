@@ -1,7 +1,7 @@
 // The Military tab: the world's armed forces as a dashboard, with drill-downs into each country's military.
 import { useId, useMemo, useState } from "react";
 import type { MilCountry, MilDesign, MilInstallation } from "../../types";
-import { Callout, Chip, EntityLink, RichText, Section, Stat, useNav } from "../common";
+import { Callout, Chip, EntityLink, RichText, Section, Stat, TabStrip, tabPanel, useNav } from "../common";
 import { BarList, Column, CountryName, SortTable, fmtMoney, useMoney } from "../economy/parts";
 import Icon from "../icons";
 import { ChronicleList, CountryMilitary, kitLabel, useMil } from "./MilitaryProfiles";
@@ -29,25 +29,15 @@ export default function MilitaryView({ focus, setFocus, onShowMap }: { focus: Mi
     );
   }
   const openCountry = (cid: number) => setFocus({ tab: "countries", country: cid });
-  const onKey = (e: React.KeyboardEvent, i: number) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0];
-    setFocus({ ...focus, tab: next });
-    document.getElementById(`${base}-tab-${next}`)?.focus();
-  };
   return (
     <div className="economy-view military-view">
       <div className="econ-inner">
         <Header />
-        <div className="tabs econ-tabs" role="tablist" aria-label="Military sections">
-          {TABS.map(([k, label], i) => (
-            <button key={k} id={`${base}-tab-${k}`} role="tab" aria-selected={focus.tab === k} aria-controls={`${base}-panel`}
-              tabIndex={focus.tab === k ? 0 : -1} onKeyDown={(e) => onKey(e, i)}
-              onClick={() => setFocus({ tab: k, country: k === "countries" ? null : focus.country })}>{label}</button>
-          ))}
+        <div className="econ-tabs">
+          <TabStrip tabs={TABS} active={focus.tab} label="Military sections" base={base}
+            onChange={(k) => setFocus({ tab: k, country: k === "countries" ? null : focus.country })} />
         </div>
-        <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${focus.tab}`} className="econ-panel">
+        <div {...tabPanel(base, focus.tab)} className="econ-panel">
           {focus.tab === "overview" && <Overview openCountry={openCountry} />}
           {focus.tab === "countries" && (focus.country !== null
             ? <CountryDetail cid={focus.country} onBack={() => setFocus({ ...focus, country: null })} />
@@ -79,15 +69,15 @@ function Header() {
   const best = rows.reduce((a, b) => (b.assessment.operational > a.assessment.operational ? b : a));
   return (
     <header className="econ-header">
-      <div className="entity-kind"><Icon name="shield" size={14} />Military</div>
+      <div className="entity-kind">Military</div>
       <h2 className="entity-title">The world's armed forces</h2>
       <div className="entity-subtitle">{idx.p.world.era} · {rows.length} states under arms · money in the <i>{currency}</i></div>
       <div className="econ-stats">
-        <Stat label="Under arms" icon="shield" value={fmtCount(M.world.active)} sub={`${fmtCount(M.world.reserve)} in reserve`} />
-        <Stat label="Defence spending" icon="coins" value={fmtMoney(M.world.budget)} sub={`${currency} a year`} />
-        <Stat label="Largest force" icon="users" value={<EntityLink kind="country" id={biggest.country} />} sub={fmtCount(biggest.personnel.active)} />
-        <Stat label="Most capable" icon="swords" value={<EntityLink kind="country" id={best.country} />} sub={`${best.assessment.operational} ready · ${best.assessment.theoretical} on paper`} />
-        <Stat label="Wars under way" icon="flag" value={M.world.at_war.length} sub={M.world.at_war.length ? idx.name("event", M.world.at_war[0]) : "the world is at peace"} />
+        <Stat label="Under arms" value={fmtCount(M.world.active)} sub={`${fmtCount(M.world.reserve)} in reserve`} />
+        <Stat label="Defence spending" value={fmtMoney(M.world.budget)} sub={`${currency} a year`} />
+        <Stat label="Largest force" value={<EntityLink kind="country" id={biggest.country} />} sub={fmtCount(biggest.personnel.active)} />
+        <Stat label="Most capable" value={<EntityLink kind="country" id={best.country} />} sub={`${best.assessment.operational} ready · ${best.assessment.theoretical} on paper`} />
+        <Stat label="Wars under way" value={M.world.at_war.length} sub={M.world.at_war.length ? idx.name("event", M.world.at_war[0]) : "the world is at peace"} />
       </div>
     </header>
   );
@@ -120,14 +110,14 @@ function Overview({ openCountry }: { openCountry: (c: number) => void }) {
         </Section>
         <Section title="Doctrines of the world">
           <BarList rows={Object.entries(docs).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({
-            key: k, label: DOCTRINE[k] ?? k, value: n, display: `${n} state${n === 1 ? "" : "s"}`, colour: "var(--series-3)" }))} />
+            key: k, label: DOCTRINE[k] ?? k, value: n, display: `${n} state${n === 1 ? "" : "s"}`, colour: "var(--data)" }))} />
         </Section>
         <Section title="Wars under way">
           {M.world.at_war.length ? <ul className="list">{M.world.at_war.map((w) => <li key={w}><EntityLink kind="event" id={w} /></li>)}</ul>
             : <p className="muted">No war is being fought today.</p>}
           <Section title="Largest arms exporters">
             {M.world.exporters.length ? <BarList rows={M.world.exporters.map(([c, v]) => ({
-              key: c, label: <CountryName id={c} flag={false} />, value: v, display: fmtMoney(v), colour: "var(--series-2)" }))} />
+              key: c, label: <CountryName id={c} flag={false} />, value: v, display: fmtMoney(v), colour: "var(--data)" }))} />
               : <p className="muted">No state sells arms abroad.</p>}
           </Section>
         </Section>
@@ -318,7 +308,7 @@ function DoctrineTab({ openCountry }: { openCountry: (c: number) => void }) {
         <article key={r.country} className="doctrine-card">
           <h4><button type="button" className="link" onClick={() => openCountry(r.country)}>{idx.name("country", r.country)}</button></h4>
           <div className="reasons">
-            <Chip colour="var(--series-1)">{DOCTRINE[r.doctrine.primary]}</Chip>
+            <Chip>{DOCTRINE[r.doctrine.primary]}</Chip>
             {r.doctrine.secondary.map((k) => <Chip key={k} outline>{DOCTRINE[k]}</Chip>)}
           </div>
           <p className="small"><RichText text={(r.text.doctrine || "").split(". ").slice(2, 3).join(". ")} /></p>

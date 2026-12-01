@@ -39,10 +39,10 @@ export default function CountryPeople({ cid, compact }: { cid: number; compact?:
     <>
       {text && <p className="prose" style={{ marginTop: 12 }}><RichText text={text} /></p>}
       <StatGrid>
-        <Stat label="Median age" icon="calendar" value={`${d.median_age} years`} sub={`${Math.round(d.under_15 * 100)}% under 15`} />
-        <Stat label="Life expectancy" icon="person" value={`${Math.round(d.life_expectancy)} years`} sub={`${d.birth_rate} births per 1,000 a year`} />
-        <Stat label="Literacy" icon="scroll" value={`${Math.round(d.literacy * 100)}%`} sub={`${Math.round(d.urban_share * 100)}% live in towns`} />
-        <Stat label="Migration" icon="compass" value={d.net_migration > 0 ? `+${d.net_migration}‰` : `${d.net_migration}‰`}
+        <Stat label="Median age" value={`${d.median_age} years`} sub={`${Math.round(d.under_15 * 100)}% under 15`} />
+        <Stat label="Life expectancy" value={`${Math.round(d.life_expectancy)} years`} sub={`${d.birth_rate} births per 1,000 a year`} />
+        <Stat label="Literacy" value={`${Math.round(d.literacy * 100)}%`} sub={`${Math.round(d.urban_share * 100)}% live in towns`} />
+        <Stat label="Migration" value={d.net_migration > 0 ? `+${d.net_migration}‰` : `${d.net_migration}‰`}
           sub={d.net_migration < 0 ? "more leave than arrive" : d.net_migration > 0 ? "more arrive than leave" : "balanced"} />
       </StatGrid>
       <Section title="Age and sex">

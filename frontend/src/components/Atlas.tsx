@@ -125,13 +125,23 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
     });
   }, []);
 
+  // the layers panel takes focus when it opens and gives it back to its button when it closes
+  const layersButton = useRef<HTMLButtonElement>(null);
+  const layersPanel = useRef<HTMLDivElement>(null);
+  const layersWasOpen = useRef(false);
+  useEffect(() => {
+    if (layersOpen) layersPanel.current?.querySelector<HTMLElement>("input")?.focus();
+    else if (layersWasOpen.current && layersPanel.current === null && document.activeElement === document.body) layersButton.current?.focus();
+    layersWasOpen.current = layersOpen;
+  }, [layersOpen]);
+
   // global keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest("input, textarea, select");
       if (e.key === "Escape") {
         if (helpOpen) return setHelpOpen(false);
-        if (layersOpen) return setLayersOpen(false);
+        if (layersOpen) { setLayersOpen(false); layersButton.current?.focus(); return; }
         if (!typing) select({ kind: "world", id: 0 });
         return;
       }
@@ -197,29 +207,20 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
   return (
     <NavContext.Provider value={nav}>
       <div className="atlas">
+        <a className="skip-link" href="#details" onClick={(e) => { e.preventDefault(); inspectorRef.current?.focus(); }}>Skip to details</a>
+        <h1 className="sr-only">{payload.name}: an atlas of a generated world</h1>
         <header className="topbar">
           <button className="icon-btn" onClick={onExit} aria-label="All worlds" title="All worlds"><Icon name="menu" /></button>
           <div className="brand">
             <button className="world-title" onClick={() => select({ kind: "world", id: 0 })} title="World overview">{payload.name}</button>
             <span className="chip pill">{payload.setting.label} · {payload.presentYear} {payload.calendar}</span>
           </div>
-          <div className="segmented view-switch" role="tablist" aria-label="View">
-            <button role="tab" aria-selected={view === "map"} aria-pressed={view === "map"} onClick={() => setView("map")} title="Atlas map">
-              <Icon name="map" size={15} />Atlas
-            </button>
-            <button role="tab" aria-selected={view === "economy"} aria-pressed={view === "economy"} onClick={() => setView("economy")} title="Economy (E)">
-              <Icon name="coins" size={15} />Economy
-            </button>
-            <button role="tab" aria-selected={view === "wildlife"} aria-pressed={view === "wildlife"} onClick={() => setView("wildlife")} title="Wildlife (W)">
-              <Icon name="paw" size={15} />Wildlife
-            </button>
-            <button role="tab" aria-selected={view === "people"} aria-pressed={view === "people"} onClick={() => setView("people")} title="People (P)">
-              <Icon name="users" size={15} />People
-            </button>
-            <button role="tab" aria-selected={view === "military"} aria-pressed={view === "military"} onClick={() => setView("military")} title="Military (M)">
-              <Icon name="shield" size={15} />Military
-            </button>
-          </div>
+          <nav className="segmented view-switch" aria-label="Views">
+            {([["map", "Atlas", "Atlas map"], ["economy", "Economy", "Economy (E)"], ["wildlife", "Wildlife", "Wildlife (W)"],
+              ["people", "People", "People (P)"], ["military", "Military", "Military (M)"]] as const).map(([k, label, title]) => (
+              <button key={k} type="button" aria-current={view === k ? "page" : undefined} onClick={() => setView(k)} title={title}>{label}</button>
+            ))}
+          </nav>
           <div className="spacer" />
           <Search inputRef={searchRef} />
           <div className="spacer" />
@@ -265,19 +266,17 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
               <MapView idx={idx} mode={mode} overlays={overlays} year={year} selection={selection} onSelect={select}
                 focus={focus} relationTint={relationTint} highlightRoute={-1} />
               <div className="map-toolbar">
-                <div className="segmented" role="radiogroup" aria-label="Map type">
-                  {MODES.map(([k, label, icon], i) => (
-                    <button key={k} role="radio" aria-checked={mode === k} onClick={() => setMode(k)} title={`${label} (${i + 1})`}>
-                      <Icon name={icon} size={15} />{label}
-                    </button>
+                <div className="segmented" role="group" aria-label="Map type">
+                  {MODES.map(([k, label], i) => (
+                    <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} title={`${label} (${i + 1})`}>{label}</button>
                   ))}
                 </div>
                 <div style={{ position: "relative" }}>
-                  <button className="btn floating" aria-expanded={layersOpen} onClick={() => setLayersOpen(!layersOpen)} title="Layers (L)">
-                    <Icon name="layers" size={16} />Layers
+                  <button ref={layersButton} className="btn floating" aria-expanded={layersOpen} aria-controls="layers-panel" onClick={() => setLayersOpen(!layersOpen)} title="Layers (L)">
+                    Layers<Icon name="chevronDown" size={14} />
                   </button>
                   {layersOpen && (
-                    <div className="layers-panel floating" role="dialog" aria-label="Map layers">
+                    <div className="layers-panel floating" role="dialog" aria-label="Map layers" id="layers-panel" ref={layersPanel}>
                       <h4>Show on map</h4>
                       {OVERLAYS.map(([k, label, colour]) => (
                         <label key={k} className="switch">
@@ -303,7 +302,6 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
               <Legend mode={mode} />
               {year < payload.presentYear && (
                 <div className="history-banner" role="status">
-                  <Icon name="clock" size={16} />
                   <span>The world in <b>{year} {payload.calendar}</b></span>
                   <button className="btn" onClick={() => setYearState(payload.presentYear)}>Back to present</button>
                 </div>
@@ -316,12 +314,13 @@ export default function Atlas({ worldId, meta, onExit, theme, onToggleTheme }: P
             <div className="inspector-nav">
               <button className="icon-btn" disabled={!history.length} onClick={back} aria-label="Back" title="Back (Alt+←)"><Icon name="back" /></button>
               <button className="icon-btn" onClick={() => select({ kind: "world", id: 0 })} aria-label="World overview" title="World overview (Esc)"><Icon name="globe" /></button>
-              <span className="crumb"><Icon name={KIND_ICON[selection.kind] || "globe"} size={14} /> {crumb}</span>
+              <span className="crumb">{crumb}</span>
               {selection.kind !== "world" && (
                 <button className="icon-btn" onClick={() => focusOn(selection)} aria-label="Show on map" title="Show on map"><Icon name="target" /></button>
               )}
             </div>
-            <div className="inspector-body" ref={inspectorRef} key={`${selection.kind}:${selection.id}`} aria-live="polite">
+            <p className="sr-only" aria-live="polite">{`Showing ${crumb}`}</p>
+            <div className="inspector-body" id="details" tabIndex={-1} ref={inspectorRef} key={`${selection.kind}:${selection.id}`}>
               <Inspector selection={selection} />
             </div>
           </aside>
@@ -365,30 +364,46 @@ const Inspector = memo(function Inspector({ selection: s }: { selection: Selecti
   }
 });
 
+/** The server's description without the title it repeats ("Fresh news: new headlines…" → "New headlines…"). */
+function describe(text: string): string {
+  const rest = text.replace(/^[^:—]{2,40}(?::| —)\s*/, "");
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const j = e.key === "ArrowDown" ? (i + 1) % items.length : e.key === "ArrowUp" ? (i - 1 + items.length) % items.length
+      : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+    if (j >= 0) { e.preventDefault(); items[j]?.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); buttonRef.current?.focus(); }
+    else if (e.key === "Tab") setOpen(false);
+  };
   const order = ["news", "naming", "heritage", "military", "cities", "society", "wildlife", "history", "cultures", "resources", "geography"];
   const titles: Record<string, string> = { news: "Fresh news", naming: "New names", cities: "New city plans", heritage: "New traditions", military: "New militaries", society: "New people", wildlife: "New wildlife",
     history: "Replay history", cultures: "New peoples", resources: "New resources", geography: "New world" };
   return (
     <div className="menu" ref={ref}>
-      <button className="btn btn-ghost" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
-        <Icon name="refresh" size={16} />Regenerate<Icon name="chevronDown" size={14} />
+      <button ref={buttonRef} className="btn btn-ghost" aria-expanded={open} aria-haspopup="menu" aria-controls="regenerate-menu" onClick={() => setOpen(!open)}>
+        Regenerate<Icon name="chevronDown" size={14} />
       </button>
       {open && (
-        <div className="menu-panel" role="menu">
-          <div className="menu-title">Re-roll part of this world</div>
+        <div className="menu-panel" role="menu" id="regenerate-menu" aria-label="Re-roll part of this world" onKeyDown={onMenuKey}>
+          <div className="menu-title" aria-hidden="true">Re-roll part of this world</div>
           {order.filter((k) => meta.regenerable[k]).map((k) => (
-            <button key={k} role="menuitem" className="menu-item" onClick={() => { setOpen(false); onPick(k); }}>
-              <Icon name={({ news: "scroll", naming: "feather", cities: "map", heritage: "sparkles", military: "shield", society: "person", wildlife: "leaf", history: "clock", cultures: "users", resources: "coins" } as Record<string, string>)[k] ?? "globe"} />
-              <div><b>{titles[k]}</b><span>{meta.regenerable[k]}</span></div>
+            <button key={k} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => { setOpen(false); onPick(k); }}>
+              <div><b>{titles[k]}</b><span>{describe(meta.regenerable[k])}</span></div>
             </button>
           ))}
         </div>
@@ -399,10 +414,25 @@ function RegenerateMenu({ meta, onPick }: { meta: Meta; onPick: (stage: string) 
 
 function HelpDialog({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { closeRef.current?.focus(); }, []);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+  // a modal dialog keeps the keyboard inside it
+  const trap = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab" || !boxRef.current) return;
+    const items = [...boxRef.current.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")];
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
   return (
     <div className="dialog-backdrop" onMouseDown={onClose}>
-      <div className="dialog card" role="dialog" aria-modal="true" aria-labelledby="help-title" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="dialog card" role="dialog" aria-modal="true" aria-labelledby="help-title" ref={boxRef} onKeyDown={trap}
+        onMouseDown={(e) => e.stopPropagation()}>
         <h2 id="help-title">Exploring the atlas
           <button ref={closeRef} className="icon-btn" onClick={onClose} aria-label="Close help"><Icon name="close" /></button>
         </h2>

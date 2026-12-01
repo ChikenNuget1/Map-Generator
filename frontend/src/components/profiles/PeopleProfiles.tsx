@@ -56,12 +56,12 @@ export function PersonProfile({ p }: { p: Person }) {
           {p.home >= 0 && <span>{p.died === null ? "lives in" : "of"} <EntityLink kind="settlement" id={p.home} /></span>}
         </>} />
       <StatGrid>
-        <Stat label={p.died === null ? "Age" : "Lived"} icon="calendar" value={`${age} years`}
+        <Stat label={p.died === null ? "Age" : "Lived"} value={`${age} years`}
           sub={p.died !== null && p.death && p.death !== "natural" ? p.death.replace(/_/g, " ") : undefined} />
-        <Stat label="Class" icon="users" value={labels[p.cls] ?? p.cls} sub={p.occupation ? occupation(p.occupation) : undefined} />
-        {p.family >= 0 && <Stat label="Family" icon="home" value={<EntityLink kind="family" id={p.family} />}
+        <Stat label="Class" value={labels[p.cls] ?? p.cls} sub={p.occupation ? occupation(p.occupation) : undefined} />
+        {p.family >= 0 && <Stat label="Family" value={<EntityLink kind="family" id={p.family} />}
           sub={["gentry", "common"].includes(idx.family(p.family)!.kind) ? undefined : FAMILY_KIND[idx.family(p.family)!.kind]} />}
-        {p.birthplace >= 0 && p.birthplace !== p.home && <Stat label="Born in" icon="flag" value={<EntityLink kind="settlement" id={p.birthplace} />} />}
+        {p.birthplace >= 0 && p.birthplace !== p.home && <Stat label="Born in" value={<EntityLink kind="settlement" id={p.birthplace} />} />}
       </StatGrid>
       {p.text?.bio && <p className="lead"><RichText text={p.text.bio} /></p>}
       <KinFacts p={p} />
@@ -159,9 +159,9 @@ export function FamilyProfile({ f }: { f: Family }) {
           {f.seat >= 0 && <span>seat: <EntityLink kind="settlement" id={f.seat} /></span>}
         </>} />
       <StatGrid>
-        <Stat label="Founded" icon="calendar" value={f.founded > 0 ? f.founded : "Ancient"} sub={f.founder >= 0 ? <>by <EntityLink kind="person" id={f.founder} /></> : undefined} />
-        <Stat label="Members" icon="users" value={f.members.length} sub={`${f.living ?? living.length} living`} />
-        <Stat label="Head" icon="crown" value={f.head >= 0 ? <EntityLink kind="person" id={f.head} /> : "—"}
+        <Stat label="Founded" value={f.founded > 0 ? f.founded : "Ancient"} sub={f.founder >= 0 ? <>by <EntityLink kind="person" id={f.founder} /></> : undefined} />
+        <Stat label="Members" value={f.members.length} sub={`${f.living ?? living.length} living`} />
+        <Stat label="Head" value={f.head >= 0 ? <EntityLink kind="person" id={f.head} /> : "—"}
           sub={f.status === "extinct" && f.ended ? `line ended ${f.ended}` : undefined} />
       </StatGrid>
       <Tabs tabs={[
